@@ -26,6 +26,7 @@ class Player {
         bool set_resource(const std::string& resource_id, const int& count);
 };
 
-inline std::vector<Player> PLAYERS;
+inline int PLAYER_COUNT = 2;
+inline std::vector<std::unique_ptr<Player>> PLAYERS;
 
 #endif

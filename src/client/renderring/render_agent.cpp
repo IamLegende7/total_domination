@@ -283,7 +283,7 @@ RenderAgentTexture* RenderAgent::get_texture(const std::string& id, bool suppres
 }
 
 void RenderAgent::drop_texture(const std::string& id) {
-    agent_textures.erase(id.c_str());
+    agent_textures.erase(id);
 }
 
 bool RenderAgent::add_texture(const std::string& id, const std::string& texture_path) {

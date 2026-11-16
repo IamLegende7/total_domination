@@ -5,6 +5,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <SDL3_shadercross/SDL_shadercross.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3_net/SDL_net.h>
 
 #include "rapidjson/document.h"
 #include "rapidjson/rapidjson.h"
@@ -80,7 +81,11 @@ SDL_AppResult init(void** appState, int argc, char** argv) {
         LOG(LogLevel::Info, "SDL initialized successfully.");
     }
 
-    // SDL_ttf init //
+    if (!NET_Init()) {
+        LOG(LogLevel::Critical, "SDL_net could not initialize: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
+    }
+
     if (!TTF_Init()) {
         LOG(LogLevel::Critical, "SDL_ttf could not initialize: %s", SDL_GetError());
         STATUS_TTF_LOADED = false;
@@ -321,5 +326,6 @@ void quit(void *appstate, SDL_AppResult result) {
     if (STATUS_TTF_LOADED) {
         TTF_Quit();
     }
+    NET_Quit();
     SDL_Quit();
 }

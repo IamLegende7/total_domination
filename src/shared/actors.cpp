@@ -1,4 +1,5 @@
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_pixels.h>
 #include <string>
 #include <filesystem>
 #include <vector>
@@ -6,8 +7,6 @@
 #include "actors.hpp"
 #include "map.hpp"
 #include "registry.hpp"
-
-#include "renderring/render_agent.hpp"
 
 #include "mods/mods.hpp"
 
@@ -47,8 +46,7 @@ bool ActorHandler::execute_actor_function(ActorInstance* instance, const std::st
     return true;
 }
 
-ActorHandler::ActorHandler(RenderAgent* agent, const SDL_Color& player_colour, Uint8 player_num) {
-    this->agent = agent;
+ActorHandler::ActorHandler(const SDL_Color& player_colour, Uint8 player_num) {
     this->player_colour = player_colour;
     this->player_num = player_num;
 }
@@ -82,15 +80,6 @@ bool ActorHandler::load_actor(const std::string& id) {
         !actor_json["code"].IsObject()
     ) {
         LOG(LogLevel::Error, "Could not load actor \"%s\": json file \"%s\" has one or more incorrect types. Should be: [\"name\": str, \"type\": str, \"hp\": int, \"code\": Object]", id.c_str(), path.u8string().c_str());
-        return false;
-    }
-    bool atlas_status;
-    if (!agent->get_texture("atlas:actors", true))
-        atlas_status = agent->bake_atlas("atlas:actors", std::vector<std::string>(1, id), player_colour, player_num);
-    else
-        atlas_status = agent->add_to_atlas("atlas:actors", id, player_colour, player_num);
-    if (!atlas_status) {
-        LOG(LogLevel::Error, "Failed to add texture \"%s\", to atlas \"%s\".", id.c_str(), id.c_str());
         return false;
     }
     Actor actor = {
@@ -187,40 +176,9 @@ ActorInstance* ActorHandler::spawn_actor(const std::string& id, const int& col, 
             instances_same_actor_count++;
     }
     const std::string entity_id = id + std::string("-") + std::to_string(instances_same_actor_count);
-
-    int x = (16*(col-row));
-    int y = (11*(row+col)-(16*(tile->height-1)))-11;
-    int layer = ((MAIN_MAP->cols-1)*row) + (col) + 1;
-    int quadtree_x, quadtree_y, quadtree_w, quadtree_h;
-    int w = agent->get_sprite(parent->sprite)->animations[0].texture_rects[0].w;
-    int h = agent->get_sprite(parent->sprite)->animations[0].texture_rects[0].h;
-    agent->get_dimensions(quadtree_x, quadtree_y, quadtree_w, quadtree_h);
-    if (x <= quadtree_x) {
-        LOG(LogLevel::Debug, "Adjusting Quadtree X..");
-        agent->set_dimensions(x, quadtree_y, (quadtree_x-x)+quadtree_w, quadtree_h);
-        agent->get_dimensions(quadtree_x, quadtree_y, quadtree_w, quadtree_h);
-    }
-    if (y <= quadtree_y) {
-        LOG(LogLevel::Debug, "Adjusting Quadtree Y..");
-        agent->set_dimensions(quadtree_x, y, quadtree_w, (quadtree_y-y)+quadtree_h);
-        agent->get_dimensions(quadtree_x, quadtree_y, quadtree_w, quadtree_h);
-    }
-    if (x+w >= quadtree_x+quadtree_w) {
-        LOG(LogLevel::Debug, "Adjusting Quadtree W..");
-        agent->set_dimensions(quadtree_x, quadtree_y, x+w-quadtree_x, quadtree_h);
-        agent->get_dimensions(quadtree_x, quadtree_y, quadtree_w, quadtree_h);
-    }
-    if (y+h >= quadtree_y+quadtree_h) {
-        LOG(LogLevel::Debug, "Adjusting Quadtree H..");
-        agent->set_dimensions(quadtree_x, quadtree_y, quadtree_w, y+h-quadtree_y);
-        agent->get_dimensions(quadtree_x, quadtree_y, quadtree_w, quadtree_h);
-    }
-    //LOG(LogLevel::Debug, "Dimensions: x: %d, y: %d, w: %d, h: %d", quadtree_x, quadtree_y, quadtree_w, quadtree_h);
-    RenderAgentEntity* entity = agent->add_entity(parent->sprite, 0, x, y, layer, 0, (parent->movement_speed > 0), true);
     ActorInstance instance = {
         entity_id,
         parent,
-        entity,
         player_num,
         parent->max_hp,
         parent->max_hp,
@@ -236,7 +194,6 @@ ActorInstance* ActorHandler::spawn_actor(const std::string& id, const int& col, 
     execute_actor_function(&instances.back(), "spawn");
 
     LOG(LogLevel::Debug, "Spawned instance of \"%s\" at %d %d. Length is now: %d; Length of tile->actors: %d", id.c_str(), col, row, instances.size(), tile->actors.size());
-    agent->set_dirty();
     return &instances.back();
 }
 

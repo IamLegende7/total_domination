@@ -13,7 +13,7 @@
 #include "callback_functions.hpp"
 
 #include "main.hpp"
-#include "map.hpp"
+#include "map_wrapper.hpp"
 #include "player.hpp"
 #include "inputs/inputs.hpp"
 #include "agents.hpp"
@@ -115,8 +115,8 @@ SDL_AppResult SDL_AppIterate(void* appState) {
             } else {
                 // map loading:
                 // TODO: move to dedecated function
-                PLAYERS.push_back(Player(0, "Developer", "td:human", {0, 255, 255, 255}));
-                PLAYERS.push_back(Player(1, "Computer "+std::to_string(1), "td:human", {255, 0, 0, 255}));
+                PLAYERS.push_back(static_cast<std::unique_ptr<Player>>(std::make_unique<PlayerWrapper>(ACTORS_RENDER_AGENT, 0, "Developer",                   "td:human", SDL_Color{0, 255, 255, 255})));
+                PLAYERS.push_back(static_cast<std::unique_ptr<Player>>(std::make_unique<PlayerWrapper>(ACTORS_RENDER_AGENT, 1, "Computer "+std::to_string(1), "td:human", SDL_Color{255, 0, 0, 255})));
                 CURRENT_PLAYER = 0;
                 THIS_PLAYER = 0;
                 
@@ -125,7 +125,7 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                 Uint64 load_start_time = SDL_GetPerformanceCounter();
                 Uint64 preformance_frequency = SDL_GetPerformanceFrequency();
 
-                MAIN_MAP = new Map(MAIN_RENDER_AGENT, DEBUG["force_load_map"].get<std::filesystem::path>());
+                MAIN_MAP = new MapWrapper(MAIN_RENDER_AGENT, DEBUG["force_load_map"].get<std::filesystem::path>(), PLAYERS);
                 MAIN_MAP->load_actors();
 
                 // Load Initial chunks
@@ -198,7 +198,7 @@ SDL_AppResult SDL_AppIterate(void* appState) {
         } else if (MODE == 1) {
             if (ROUND != last_round) {
                 LOG(LogLevel::Debug, "Current round is %d.", ROUND);
-                PLAYERS[CURRENT_PLAYER].actor_handler->round();
+                PLAYERS[CURRENT_PLAYER]->actor_handler->round();
                 last_round = ROUND;
             }
         }

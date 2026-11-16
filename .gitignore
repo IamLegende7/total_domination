@@ -21,3 +21,4 @@ core*
 gmon.out
 profiler_out.cpp
 resources/maps/testing/benchmark*.jsonc
+.docs/networking.md

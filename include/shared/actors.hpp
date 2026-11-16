@@ -1,6 +1,7 @@
 #ifndef ACTORS_HPP
 #define ACTORS_HPP
 
+#include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_stdinc.h>
 #include <string>
 #include <vector>
@@ -10,8 +11,6 @@
 
 #include "rapidjson/document.h"
 #include "rapidjson/rapidjson.h"
-
-#include "renderring/render_agent.hpp"
 
 struct ActorFunction {
     std::string function;
@@ -49,7 +48,6 @@ struct Actor {
 struct ActorInstance {
     std::string id;
     Actor* parent;
-    RenderAgentEntity* entity;
     Uint8 owner;
     int hp, max_hp;
     int movement_speed;
@@ -59,25 +57,25 @@ struct ActorInstance {
 
 class ActorHandler {
     private:
-        RenderAgent* agent = nullptr;
         std::deque<Actor> actors;
         std::deque<ActorInstance> instances;
-        SDL_Color player_colour = player_colour;
-        Uint8 player_num = player_num;
 
         bool execute_actor_function(ActorInstance* instance, const std::string& key);
     public:
-        ActorHandler(RenderAgent* agent, const SDL_Color& player_colour, Uint8 player_num);
+        SDL_Color player_colour = player_colour;
+        Uint8 player_num = player_num;
+        
+        ActorHandler(const SDL_Color& player_colour, Uint8 player_num);
         ~ActorHandler();
 
         // Actors
-        bool load_actor(const std::string& id);
+        virtual bool load_actor(const std::string& id);
         Actor* get_actor(const std::string& id, bool suppress_logs=false);
 
         // ActorInstances
         int get_instance_count(const std::string& id);
-        ActorInstance* spawn_actor(const std::string& id, const int& col, const int& row, const bool ignore_occupied=false);
-        bool delete_instance(const std::string& id);
+        virtual ActorInstance* spawn_actor(const std::string& id, const int& col, const int& row, const bool ignore_occupied=false);
+        virtual bool delete_instance(const std::string& id);
         ActorInstance* get_instance(const std::string& id, bool suppress_logs=false);
         int get_instance_index(const std::string& id, bool suppress_logs=true);
 

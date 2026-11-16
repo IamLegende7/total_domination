@@ -45,6 +45,5 @@ inline RenderAgentEntity* selected_tile_indicator = nullptr;
 // Players
 inline int CURRENT_PLAYER = 0;
 inline int THIS_PLAYER = 0;
-inline int PLAYER_COUNT = 2;
 
 #endif

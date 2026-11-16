@@ -4,7 +4,7 @@
 #include "inputs/inputs.hpp"
 
 #include "main.hpp"
-#include "map.hpp"
+#include "map_wrapper.hpp"
 
 #include "agents.hpp"
 #include "player.hpp"
@@ -98,6 +98,6 @@ namespace TDKeybind {
         ROUND++;
     }
     void spawn_lumberjack() {
-        PLAYERS[CURRENT_PLAYER].actor_handler->spawn_actor("td:industrial_lumberjack", TILE_SELECTION_X, TILE_SELECTION_Y);
+        PLAYERS[CURRENT_PLAYER]->actor_handler->spawn_actor("td:industrial_lumberjack", TILE_SELECTION_X, TILE_SELECTION_Y);
     }
 }

@@ -21,9 +21,11 @@ std::tuple<std::string, std::string> get_compiled_path(const std::filesystem::pa
     if (format == SDL_GPU_SHADERFORMAT_SPIRV) {
         compiled_suffix = ".spv";
         compiled_dir = "SPIRV";
+#ifdef DXC
     } else if (format == SDL_GPU_SHADERFORMAT_DXIL) {
         compiled_suffix = ".dxil";
         compiled_dir = "DXIL";
+#endif
     } else if (format == SDL_GPU_SHADERFORMAT_MSL) {
         compiled_suffix = ".msl";
         compiled_dir = "MSL";
@@ -105,8 +107,10 @@ SDL_GPUShader* load_shader(SDL_GPUDevice *device, const std::filesystem::path& f
         }
         if (formats & SDL_GPU_SHADERFORMAT_SPIRV) {
             info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+#ifdef DXC
         } else if (formats & SDL_GPU_SHADERFORMAT_DXIL) {
             info.format = SDL_GPU_SHADERFORMAT_DXIL;
+#endif
         } else if (formats & SDL_GPU_SHADERFORMAT_MSL) {
             info.format = SDL_GPU_SHADERFORMAT_MSL;
         } else {

@@ -42,6 +42,7 @@ struct IFF_RawChunk final : IFF_Chunk {
     Uint32 load_uint32(Sint32 offset=-1);
     Uint16 load_uint16(Sint32 offset=-1);
     Uint8 load_uint8(Sint32 offset=-1);
+    Sint64 load_vlq(Sint32 offset=-1);
 
     bool save_nstr(const std::string& string, Sint32 offset=-1);
     bool save_sint32(const Sint32& integer, Sint32 offset=-1);

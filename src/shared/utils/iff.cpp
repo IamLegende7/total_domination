@@ -69,7 +69,7 @@ Sint32 IFF_RawChunk::load_sint32(Sint32 offset) {
         return -1;
     }
 
-    this->offset += 4;
+    this->offset = offset+4;
     return (
         (Sint32(data[offset])   << 24) |
         (Sint32(data[offset+1]) << 16) |
@@ -87,7 +87,7 @@ Sint16 IFF_RawChunk::load_sint16(Sint32 offset) {
         return -1;
     }
 
-    this->offset += 2;
+    this->offset = offset+2;
     return (
         (Sint16(data[offset]) << 8)  |
         (Sint16(data[offset+1]))
@@ -103,7 +103,7 @@ Sint8 IFF_RawChunk::load_sint8(Sint32 offset) {
         return -1;
     }
 
-    this->offset += 1;
+    this->offset = offset+1;
     return (Sint8(data[offset]));
 };
 
@@ -116,7 +116,7 @@ Uint32 IFF_RawChunk::load_uint32(Sint32 offset) {
         return -1;
     }
 
-    this->offset += 4;
+    this->offset = offset+4;
     return (
         (Uint32(data[offset])   << 24) |
         (Uint32(data[offset+1]) << 16) |
@@ -134,7 +134,7 @@ Uint16 IFF_RawChunk::load_uint16(Sint32 offset) {
         return -1;
     }
 
-    this->offset += 2;
+    this->offset = offset+2;
     return (
         (Uint16(data[offset]) << 8)  |
         (Uint16(data[offset+1]))
@@ -150,8 +150,24 @@ Uint8 IFF_RawChunk::load_uint8(Sint32 offset) {
         return -1;
     }
 
-    this->offset += 1;
+    this->offset = offset+1;
     return (Sint8(data[offset]));
+};
+
+Sint64 IFF_RawChunk::load_vlq(Sint32 offset) {
+    if (offset >= 0)
+        this->offset = offset;
+
+    Sint64 result = 0;
+    for (int i = 0; i < 8; ++i) {
+        Uint8 byte = load_uint8();
+        result = (result << 7) | (byte & 0x7F);
+        if ((byte & 0x80) == 0) {
+            return result;
+        }
+    }
+
+    return -1;
 };
 
 
@@ -169,7 +185,7 @@ bool IFF_RawChunk::save_nstr(const std::string& string, Sint32 offset) {
         }
         data[static_cast<std::size_t>(i)] = static_cast<std::byte>(static_cast<unsigned char>(string[static_cast<std::size_t>(i-offset)]));
     }
-    this->offset += string.length()+1;
+    this->offset = offset+string.length()+1;
     return true;
 };
 
@@ -182,7 +198,7 @@ bool IFF_RawChunk::save_sint32(const Sint32& integer, Sint32 offset) {
     data[offset+1] = std::byte(integer >> 16);
     data[offset+2] = std::byte(integer >> 8);
     data[offset+3] = std::byte(integer);
-    this->offset += 4;
+    this->offset = offset+4;
     return true;
 };
 
@@ -193,7 +209,7 @@ bool IFF_RawChunk::save_sint16(const Sint16& integer, Sint32 offset) {
         set_size(offset+2);
     data[offset] = std::byte(integer >> 8);
     data[offset+1] = std::byte(integer);
-    this->offset += 2;
+    this->offset = offset+2;
     return true;
 };
 
@@ -203,7 +219,7 @@ bool IFF_RawChunk::save_sint8(const Sint8& integer, Sint32 offset) {
     if (offset+1 > size)
         set_size(offset+1);
     data[offset] = std::byte(integer);
-    this->offset += 1;
+    this->offset = offset+1;
     return true;
 };
 
@@ -216,7 +232,7 @@ bool IFF_RawChunk::save_uint32(const Uint32& integer, Sint32 offset) {
     data[offset+1] = std::byte(integer >> 16);
     data[offset+2] = std::byte(integer >> 8);
     data[offset+3] = std::byte(integer);
-    this->offset += 4;
+    this->offset = offset+4;
     return true;
 };
 
@@ -227,7 +243,7 @@ bool IFF_RawChunk::save_uint16(const Uint16& integer, Sint32 offset) {
         set_size(offset+2);
     data[offset] = std::byte(integer >> 8);
     data[offset+1] = std::byte(integer);
-    this->offset += 2;
+    this->offset = offset+2;
     return true;
 };
 
@@ -237,7 +253,7 @@ bool IFF_RawChunk::save_uint8(const Uint8& integer, Sint32 offset) {
     if (offset+1 > size)
         set_size(offset+1);
     data[offset] = std::byte(integer);
-    this->offset += 1;
+    this->offset = offset+1;
     return true;
 };
 
