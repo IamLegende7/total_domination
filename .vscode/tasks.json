@@ -6,7 +6,23 @@
         {
             "label": "compile",
             "type": "shell",
-            "command": "cmake -B build -DDEDICATED_SERVER=OFF && cmake --build build",
+            "command": "cmake -B build && cmake --build build",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "focus": true,
+                "panel": "shared",
+                "showReuseMessage": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "compile [release]",
+            "type": "shell",
+            "command": "cmake -B build -DRELEASE=ON && cmake --build build",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -22,7 +38,7 @@
         {
             "label": "compile [clean]",
             "type": "shell",
-            "command": "bash build.sh -d --clean --no-show-warning",
+            "command": "rm -rf build/* && rm -rf bin/* && cmake -B build && cmake --build build",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -38,7 +54,7 @@
         {
             "label": "compile [shaders]",
             "type": "shell",
-            "command": "bash build.sh -d --offline-shaders --no-show-warning",
+            "command": "cmake -B build -DOFFLINE_SHADERS=ON && cmake --build build",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -54,7 +70,7 @@
         {
             "label": "compile [Debugging]",
             "type": "shell",
-            "command": "bash build.sh -d --no-show-warning --profiling",
+            "command": "cmake -B build -DPROFILING=ON && cmake --build build",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -70,7 +86,7 @@
         {
             "label": "compile [Windows]",
             "type": "shell",
-            "command": "bash build.sh -d --clean --download -w --no-show-warning -p",
+            "command": "cmake -B build -DOS=\"windows\" && cmake --build build",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -87,18 +103,6 @@
             "label": "run",
             "type": "shell",
             "command": "bash bin/run.sh",
-            "presentation": {
-                "reveal": "always",
-                "focus": true,
-                "panel": "shared",
-                "showReuseMessage": true
-            },
-            "problemMatcher": []
-        },
-        {
-            "label": "run [htop]",
-            "type": "shell",
-            "command": "bash bin/run.sh & kitty btop -f ./bin/total_domination",
             "presentation": {
                 "reveal": "always",
                 "focus": true,

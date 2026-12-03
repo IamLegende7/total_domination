@@ -153,8 +153,6 @@ SDL_AppResult init(void** appState, int argc, char** argv) {
     // Render Agents //
     LOG(LogLevel::Info, "Creating RenderAgents..");
     MAIN_RENDER_AGENT = new RenderAgent(RENDERER);
-    ACTORS_RENDER_AGENT = new RenderAgent(RENDERER);
-    UI_RENDER_AGENT = new RenderAgent(RENDERER, true);
 
     // Window icon //
     std::filesystem::path icon_path = LOCATIONS["resource_dir"].get<std::filesystem::path>() / "icons/icon.png";
@@ -173,7 +171,7 @@ SDL_AppResult init(void** appState, int argc, char** argv) {
 
     // TTF font loading //
     LOG(LogLevel::Info, "Loading Fonts..");
-    UI_RENDER_AGENT->add_font("def_font", SETTINGS["font"].get<std::filesystem::path>(), (float)(SETTINGS["font_size"].get<int>()/10));
+    MAIN_RENDER_AGENT->add_font("def_font", SETTINGS["font"].get<std::filesystem::path>(), (float)(SETTINGS["font_size"].get<int>()/10));
 
     // Mod Server //
     LOG(LogLevel::Info, "Starting ModServer..");
@@ -186,8 +184,15 @@ SDL_AppResult init(void** appState, int argc, char** argv) {
         return SDL_APP_FAILURE;
     }
 
+    // Loading UI
+    // TODO: Use config files / make this editable by mods
+    Widgets::Pages* root_widget = dynamic_cast<Widgets::Pages*>(MAIN_RENDER_AGENT->get_widget("widget:root"));
+    if (root_widget) {
+        root_widget->load_page("page:combat", std::filesystem::path("resources/ui_layouts/combat.jsonc"));
+    }
+
     // Seeding SDL_rand
-    SDL_srand(0);
+    SDL_srand(0); // TODO: Move to before ModServer, so that mods can use rand in their startup
 
     LOG(LogLevel::Info, "Setup all done!");
 
@@ -309,8 +314,6 @@ void quit(void *appstate, SDL_AppResult result) {
 
     delete MAIN_MAP;
     delete MAIN_RENDER_AGENT;
-    delete ACTORS_RENDER_AGENT;
-    delete UI_RENDER_AGENT;
     delete INPUTS;
 
     if (RENDERER != NULL) {

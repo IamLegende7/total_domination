@@ -12,6 +12,9 @@
 #include "rapidjson/document.h"
 #include "rapidjson/rapidjson.h"
 
+#include "utils/coordinates.hpp"
+#include "utils/uuid.hpp"
+
 struct ActorFunction {
     std::string function;
     rapidjson::Document arguments = rapidjson::Document(rapidjson::kArrayType);
@@ -38,46 +41,48 @@ struct Actor {
     std::string id;
     std::string name;
     std::string type;
-    std::string sprite;
-    int max_hp;
-    int movement_speed = 0;
-    int attack_value = 0, defence_value = 0;
+    Uint32 sprite;
+    Uint16 max_hp;
+    Uint16 movement_speed = 0;
+    Uint16 attack_value = 0, defence_value = 0;
     std::unordered_map<std::string, std::vector<ActorFunction>> functions = {};
 };
 
 struct ActorInstance {
-    std::string id;
+    UUID4 uuid;
     Actor* parent;
     Uint8 owner;
-    int hp, max_hp;
-    int movement_speed;
-    int attack_value, defence_value;
-    int x, y;
+    Uint16 hp, max_hp;
+    Uint16 movement_speed;
+    Uint16 attack_value, defence_value;
+    TileCoords coords;
 };
+
+class Player;
+class Map;
 
 class ActorHandler {
     private:
+        Player* player = nullptr;
+        Map* map = nullptr;
         std::deque<Actor> actors;
         std::deque<ActorInstance> instances;
 
         bool execute_actor_function(ActorInstance* instance, const std::string& key);
     public:
-        SDL_Color player_colour = player_colour;
-        Uint8 player_num = player_num;
-        
-        ActorHandler(const SDL_Color& player_colour, Uint8 player_num);
+        ActorHandler(Player* player, Map* map);
         ~ActorHandler();
 
         // Actors
-        virtual bool load_actor(const std::string& id);
+        bool load_actor(const std::string& id);
         Actor* get_actor(const std::string& id, bool suppress_logs=false);
 
         // ActorInstances
-        int get_instance_count(const std::string& id);
-        virtual ActorInstance* spawn_actor(const std::string& id, const int& col, const int& row, const bool ignore_occupied=false);
-        virtual bool delete_instance(const std::string& id);
-        ActorInstance* get_instance(const std::string& id, bool suppress_logs=false);
-        int get_instance_index(const std::string& id, bool suppress_logs=true);
+        ActorInstance* spawn_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied=false);
+        ActorInstance* spawn_actor(Uint8 id_index,        const TileCoords& coords, const bool ignore_occupied=false);
+        bool delete_instance(const UUID4& uuid);
+        ActorInstance* get_instance(const UUID4& uuid, bool suppress_logs=false);
+        int get_instance_index(const UUID4& uuid, bool suppress_logs=true);
 
         // Actor functions
         bool round();

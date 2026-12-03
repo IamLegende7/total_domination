@@ -1,4 +1,5 @@
 #include <string>
+#include <algorithm>
 
 #include "rapidjson/document.h"
 #include "rapidjson/rapidjson.h"
@@ -7,6 +8,7 @@
 #include "rapidjson/error/en.h"
 
 #include "utils/logger.hpp"
+#include "utils/uuid.hpp"
 
 #include "settings/locations.hpp"
 
@@ -15,6 +17,7 @@
 #include "player.hpp"
 #include "actors.hpp"
 #include "registry.hpp"
+#include "map.hpp"
 
 // TODO: more and better error handling:
 //      nonsensical arguments are often not checked for -> crashes
@@ -50,7 +53,7 @@ void ModServerFunctions::get_resource(rapidjson::Value& args, rapidjson::Documen
         LOG(LogLevel::Warning, "Could not execute function \"get_resource\": one or more keys are of incorrect type: [str]");
     } else {
         const std::string resource_id = args[0].GetString();
-        int* resource_count = PLAYERS[0]->get_resource(resource_id);
+        int* resource_count = MAIN_MAP->players[0]->get_resource(resource_id);
         rapidjson::Value count;
         if (resource_count == nullptr) {
             output["status"].SetInt(1);
@@ -72,7 +75,7 @@ void ModServerFunctions::set_resource(rapidjson::Value& args, rapidjson::Documen
     } else {
         const std::string resource_id = args[0].GetString();
         const int resource_count = args[1].GetInt();
-        bool status_bool = PLAYERS[0]->set_resource(resource_id, resource_count); // TODO: pass in player number as arg
+        bool status_bool = MAIN_MAP->players[0]->set_resource(resource_id, resource_count); // TODO: pass in player number as arg
         if (status_bool) {
             output["status"].SetInt(1);
         } else {
@@ -90,7 +93,7 @@ void ModServerFunctions::get_pos(rapidjson::Value& args, rapidjson::Document& ou
         const std::string actor_id = args[0].GetString();
         ActorInstance* instance = nullptr;
         for (int player_num = 0; player_num < PLAYER_COUNT; ++player_num) {
-            instance = PLAYERS[player_num]->actor_handler->get_instance(actor_id, true);
+            instance = MAIN_MAP->players[player_num]->actor_handler->get_instance(UUID4(actor_id), true);
             if (instance)
                 break;
         }
@@ -103,8 +106,8 @@ void ModServerFunctions::get_pos(rapidjson::Value& args, rapidjson::Document& ou
             row.SetInt(-1);
         } else {
             output["status"].SetInt(0);
-            col.SetInt(instance->x);
-            row.SetInt(instance->y);
+            col.SetInt(instance->coords.x);
+            row.SetInt(instance->coords.y);
         }
         rapidjson::Document::AllocatorType& allocator = output.GetAllocator();
         output["return"].AddMember("col", col, allocator);
@@ -121,7 +124,7 @@ void ModServerFunctions::get_owner(rapidjson::Value& args, rapidjson::Document& 
         const std::string actor_id = args[0].GetString();
         int result = -1;
         for (int i = 0; i < PLAYER_COUNT; ++i) {
-            if (PLAYERS[i]->actor_handler->get_instance(actor_id, true) != nullptr) {
+            if (MAIN_MAP->players[i]->actor_handler->get_instance(UUID4(actor_id), true) != nullptr) {
                 result = i;
                 break;
             }
@@ -155,7 +158,7 @@ void ModServerFunctions::get_faction(rapidjson::Value& args, rapidjson::Document
                 LOG(LogLevel::Warning, "Could not execute function \"get_faction\": player_num (%d) must be < PLAYER_COUNT (%d)", player_num, PLAYER_COUNT);
                 faction = "";
             } else {
-                faction = PLAYERS[player_num]->faction;
+                faction = MAIN_MAP->players[player_num]->faction;
             }
             rapidjson::Value player_faction;
             rapidjson::Document::AllocatorType& allocator = output.GetAllocator();
@@ -192,7 +195,7 @@ void ModServerFunctions::spawn_actor(rapidjson::Value& args, rapidjson::Document
             LOG(LogLevel::Warning, "Could not execute function \"spawn_actor\": player_num (%d) must be < PLAYER_COUNT (%d)", player_num, PLAYER_COUNT);
             spawn_status = false;
         } else {
-            spawn_status = PLAYERS[player_num]->actor_handler->spawn_actor(actor_id, col, row);
+            spawn_status = MAIN_MAP->players[player_num]->actor_handler->spawn_actor(actor_id, {col, row});
         }
         
         if (!spawn_status) {
@@ -214,9 +217,9 @@ void ModServerFunctions::delete_actor(rapidjson::Value& args, rapidjson::Documen
         ActorInstance* instance = nullptr;
         bool delete_status = false;
         for (int player_num = 0; player_num < PLAYER_COUNT; ++player_num) {
-            instance = PLAYERS[player_num]->actor_handler->get_instance(actor_id, true);
+            instance = MAIN_MAP->players[player_num]->actor_handler->get_instance(UUID4(actor_id), true);
             if (instance) {
-                PLAYERS[player_num]->actor_handler->delete_instance(actor_id);
+                MAIN_MAP->players[player_num]->actor_handler->delete_instance(UUID4(actor_id));
                 delete_status = true;
                 break;
             }

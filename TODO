@@ -10,14 +10,25 @@ Menus:
     TODO: Settings menu
     TODO: Map selection/matchmaking menu
 TODO: .lang files for translation
-TODO: own SDL_Scancode <-> string mapping (SDL3s is inconsistand across platforms)
-TODO: translate build.sh to CMake
-TODO: process isolation for the ModServer
+TODO: own SDL_Scancode <-> string mapping (SDL3s is inconsistent across platforms)
 TODO: logger log level setting
-TODO: allow integers in actors functions arguments
 TODO: actors in map files should allow for extra arguments like hp, max hp, etc be set to non-default values optionaly
-TODO: Optimize Map's entity insertion
-TODO: Optimize What Map's tiles store
-FIXME: ModServer can not handle multiple nested requested functions from TD. Fix: rewrite mod-communication protocol
-FIXME: needed textures stored in set is shared between the threads loading the rows; this causes occasional crashes
-FIXME: CRT shader on windows just shows black window
+Widgets:
+    TODO: Add absolute size & coordinate values to Widgets
+    TODO: "Texture" Widget
+    TODO: "HorizontalLayout" & "VerticalLayout" Widgets
+    TODO: Build the input system into the Widgets
+CMake:
+    TODO: re-add windows support to CMakeLists.text
+    TODO: add android support
+Mods:
+    TODO: switch from python to lua mods (-> sol3)
+    TODO: mod sandboxing
+    TODO: allow integers in actors functions arguments
+Bugs:
+    FIXME: Resizing the window causes ugly artifacts (while resizing)
+    FIXME: Adding textures to a texture atlas causes artifacts
+    FIXME: Selected tile indicator has wierd render priority
+    FIXME: CRT shader on windows just shows black window
+    FIXME: libspirv-cross-c-shared.so.0 & libdxcompiler.so are not linked relative to the file pos
+    FIXME: palaces are not saved to iff correctly

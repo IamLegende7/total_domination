@@ -1,51 +1,33 @@
+#include <SDL3/SDL_stdinc.h>
 #include <cstdint>
+#include <algorithm>
 
 #include "inputs/keybind_funcs.hpp"
 #include "inputs/inputs.hpp"
 
 #include "main.hpp"
-#include "map_wrapper.hpp"
+#include "map.hpp"
 
 #include "agents.hpp"
 #include "player.hpp"
 #include "renderring/render_agent.hpp"
 
 #include "utils/logger.hpp"
+#include "utils/coordinates.hpp"
 
 // Reloading settings
 #include "callback_functions.hpp"
 
 // Helper functions
 bool update_selected_tile() {
-    MapTile* selected_tile = MAIN_MAP->get_tile(TILE_SELECTION_X, TILE_SELECTION_Y);
+    MapTile* selected_tile = MAIN_MAP->get_tile(TILE_SELECTION);
     if (selected_tile == nullptr) {
-        LOG(LogLevel::Warning, "Tile (%d, %d) returned nullptr", TILE_SELECTION_X, TILE_SELECTION_Y);
+        LOG(LogLevel::Warning, "Tile (%d, %d) returned nullptr", TILE_SELECTION.x, TILE_SELECTION.y);
         return false;
     }
-    const int selected_tile_x = 16*(TILE_SELECTION_X-TILE_SELECTION_Y);
-    const int selected_tile_y = 11*(TILE_SELECTION_X+TILE_SELECTION_Y)-(16*(selected_tile->height-1));
-    //LOG(LogLevel::Debug, "selected_tile->x: %d, selected_tile->y: %d", selected_tile->x, selected_tile->y); // Why ist selected_tile->x/y wrong??
-    //LOG(LogLevel::Debug, "selected_tile_x: %d, selected_tile_y: %d", selected_tile_x, selected_tile_y);
-    if (selected_tile_indicator == nullptr)
-        return false;
-    if ((selected_tile_indicator->x != selected_tile_x) || (selected_tile_indicator->y != selected_tile_y)) {
-        const auto [surrounding_height_top, surrounding_height_bottom, surrounding_height_left, surrounding_height_right] = MAIN_MAP->get_surrounding(TILE_SELECTION_X, TILE_SELECTION_Y);
-        selected_tile_indicator->x = selected_tile_x;
-        selected_tile_indicator->y = selected_tile_y;
-        uint8_t animation = 0;
-        if (selected_tile->height > surrounding_height_bottom)
-            animation += 1;
-        if (selected_tile->height > surrounding_height_right)
-            animation += 2;
-        selected_tile_indicator->animation = animation;
-        SDL_Rect& selected_tile_rect = selected_tile_indicator->sprite->animations[0].texture_rects[0];
-        CAMERA.x = (selected_tile_indicator->x+(int)(selected_tile_rect.w/2))-(int)((SCREEN_WIDTH/2)/CAMERA.zoom);
-        CAMERA.y = (selected_tile_indicator->y+(int)(selected_tile_rect.h/2))-(int)((SCREEN_HEIGHT/2)/CAMERA.zoom);
-    }
-
-    //LOG(LogLevel::Debug, "Selected tile is: (%d, %d)", TILE_SELECTION_X, TILE_SELECTION_Y);
-    //LOG(LogLevel::Debug, "Camera pos is: (%d, %d)", CAMERA.x, CAMERA.y);
-
+    WindowCoords window_coords = selected_tile->coords.to_window_coords();
+    CAMERA.x = window_coords.x;
+    CAMERA.y = window_coords.y;
     return true;
 }
 
@@ -53,39 +35,35 @@ bool update_selected_tile() {
 // Keybind funcs
 namespace TDKeybind {
     void tile_selection_up() {
-        if (TILE_SELECTION_Y > 0) {
-            TILE_SELECTION_Y--;
+        if (TILE_SELECTION.y > 0) {
+            TILE_SELECTION.y--;
             bool update_status = update_selected_tile();
             MAIN_RENDER_AGENT->set_dirty(update_status);
-            ACTORS_RENDER_AGENT->set_dirty(update_status);
         }
     }
     void tile_selection_down() {
-        MapTile* tile = MAIN_MAP->get_tile(TILE_SELECTION_X, TILE_SELECTION_Y+1, true);
+        MapTile* tile = MAIN_MAP->get_tile({TILE_SELECTION.x, TILE_SELECTION.y+1}, true);
         if (tile)
-            if (tile->base != "td:none" || tile->top != "td:none") {
-                TILE_SELECTION_Y++;
+            if (tile->base_index != 0 || tile->top_index != 0) {
+                TILE_SELECTION.y++;
                 bool update_status = update_selected_tile();
                 MAIN_RENDER_AGENT->set_dirty(update_status);
-                ACTORS_RENDER_AGENT->set_dirty(update_status);
             }
     }
     void tile_selection_left() {
-        if (TILE_SELECTION_X > 0) {
-            TILE_SELECTION_X--;
+        if (TILE_SELECTION.x > 0) {
+            TILE_SELECTION.x--;
             bool update_status = update_selected_tile();
             MAIN_RENDER_AGENT->set_dirty(update_status);
-            ACTORS_RENDER_AGENT->set_dirty(update_status);
         }
     }
     void tile_selection_right() {
-        MapTile* tile = MAIN_MAP->get_tile(TILE_SELECTION_X+1, TILE_SELECTION_Y, true);
+        MapTile* tile = MAIN_MAP->get_tile({TILE_SELECTION.x+1, TILE_SELECTION.y}, true);
         if (tile)
-            if (tile->base != "td:none" || tile->top != "td:none") {
-                TILE_SELECTION_X++;
+            if (tile->base_index != 0 || tile->top_index != 0) {
+                TILE_SELECTION.x++;
                 bool update_status = update_selected_tile();
                 MAIN_RENDER_AGENT->set_dirty(update_status);
-                ACTORS_RENDER_AGENT->set_dirty(update_status);
             }
     }
 
@@ -98,6 +76,6 @@ namespace TDKeybind {
         ROUND++;
     }
     void spawn_lumberjack() {
-        PLAYERS[CURRENT_PLAYER]->actor_handler->spawn_actor("td:industrial_lumberjack", TILE_SELECTION_X, TILE_SELECTION_Y);
+        MAIN_MAP->players[CURRENT_PLAYER]->actor_handler->spawn_actor("td:industrial_lumberjack", TILE_SELECTION);
     }
 }

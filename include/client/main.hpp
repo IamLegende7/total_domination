@@ -4,7 +4,7 @@
 #include <SDL3/SDL.h>
 #include <vector>
 #include "renderring/shaders.hpp"
-#include "renderring/render_agent.hpp"
+#include "utils/coordinates.hpp"
 
 // Windows, Renderer & GPU devices //
 inline SDL_Window* WINDOW = nullptr;
@@ -34,13 +34,11 @@ struct Camera {
     Camera(int x, int y, int zoom): x(x), y(y), zoom(zoom) {};
 };
 
-inline Camera CAMERA = Camera(-100, -100, 1); // TODO: gentle camera movement // make pos independent of window size
+inline Camera CAMERA = Camera(-100, -100, 1); // TODO: lerp
 
 // UI //
-inline int UI_ZOOM = 4;
-inline int TILE_SELECTION_X = -1;
-inline int TILE_SELECTION_Y = -1;
-inline RenderAgentEntity* selected_tile_indicator = nullptr;
+inline int UI_ZOOM = 4; // TODO: implement
+inline TileCoords TILE_SELECTION{0, 0};
 
 // Players
 inline int CURRENT_PLAYER = 0;

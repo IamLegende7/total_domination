@@ -8,6 +8,7 @@
 #include <deque>
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include "rapidjson/document.h"
 
 #include "renderring/render_agent.hpp"
@@ -23,17 +24,17 @@
 #include "settings/locations.hpp"
 #include "settings/debug.hpp"
 
-RenderAgent::RenderAgent(SDL_Renderer* renderer, bool allow_text) {
+RenderAgent::RenderAgent(SDL_Renderer* renderer) {
     this->renderer = renderer;
     for (int i = 0; i < animation_frames_count; ++i) {
         target[i] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
     }
-    if (allow_text) {
-        if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
-            text_engine = TTF_CreateRendererTextEngine(renderer);
-        }
+    if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+        text_engine = TTF_CreateRendererTextEngine(renderer);
     }
-    agent_quadtree.set_capacity(16);
+    root_widget->agent = this;
+    root_widget->id = "widget:root";
+    widget_lookup["widget:root"] = root_widget.get();
 }
 
 RenderAgent::~RenderAgent() {
@@ -49,21 +50,7 @@ RenderAgent::~RenderAgent() {
 
 
 
-void RenderAgent::set_dimensions(const int& x, const int& y, const int& width, const int& height) {
-    agent_quadtree.set_dimensions(x, y, width, height);
-    LOG(LogLevel::Debug, "Dimensions: x: %d, y: %d, map_width: %d, map_height: %d", x, y, width, height);
-}
-
-void RenderAgent::get_dimensions(int& x_out, int& y_out, int& w_out, int& h_out) {
-    x_out = agent_quadtree.x;
-    y_out = agent_quadtree.y;
-    w_out = agent_quadtree.width;
-    h_out = agent_quadtree.height;
-}
-
-
-
-bool RenderAgent::render(const int zoom, const int x_offset, const int y_offset, const bool clear_renderer, const int resolution, SDL_Color clear_colour) {
+bool RenderAgent::render(const int /*zoom*/, const int /*x_offset*/, const int /*y_offset*/, const bool clear_renderer, const int /*resolution*/, SDL_Color clear_colour) { // TODO: remove unneeded arguments
     if (!dirty[CURRENT_ANIMATION_FRAME])
         return false;
 
@@ -71,86 +58,21 @@ bool RenderAgent::render(const int zoom, const int x_offset, const int y_offset,
         // Set target //
         if (
             !target[CURRENT_ANIMATION_FRAME]
-            || (target[CURRENT_ANIMATION_FRAME]->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()))
+            || (target[CURRENT_ANIMATION_FRAME]->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>())) // TODO: remove division
             || (target[CURRENT_ANIMATION_FRAME]->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()))
         ) {
             target[CURRENT_ANIMATION_FRAME] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
         }
         SDL_SetRenderTarget(renderer, target[CURRENT_ANIMATION_FRAME]);
 
-        // Clear //
         if (clear_renderer) {
             SDL_SetRenderDrawColor(renderer, clear_colour.r, clear_colour.g, clear_colour.b, clear_colour.a);
             SDL_RenderClear(renderer);
         }
 
-        const int screen_x = DEBUG["show_tile_hiding"].get<bool>() ? 100 : 0;
-        const int screen_y = DEBUG["show_tile_hiding"].get<bool>() ? 100 : 0;
-        const int screen_width = (DEBUG["show_tile_hiding"].get<bool>() ? SCREEN_WIDTH-200  : SCREEN_WIDTH);
-        const int screen_height = (DEBUG["show_tile_hiding"].get<bool>() ? SCREEN_HEIGHT-200 : SCREEN_HEIGHT);
-
-        static int old_zoom = zoom;
-        static int old_resolution = resolution;
-        static float inverse_zoom = 1.0f / zoom;
-        static float inverse_resolution = 1.0f / resolution;
-        if (old_zoom != zoom) {
-            old_zoom = zoom;
-            inverse_zoom = 1.0f / zoom;
-        }
-        if (old_resolution != resolution) {
-            old_resolution = resolution;
-            inverse_resolution = 1.0f / resolution;
-        }
-
-        const int query_x = (int)std::floor(x_offset + screen_x * inverse_zoom * resolution) - 1;
-        const int query_y = (int)std::floor(y_offset + screen_y * inverse_zoom * resolution) - 1;
-        const int query_w = (int)std::ceil(screen_width * inverse_zoom * resolution) + 2;
-        const int query_h = (int)std::ceil(screen_height * inverse_zoom * resolution) + 2;
-
-        std::vector<RenderAgentEntity*> entitys_on_screen;
-        agent_quadtree.query(query_x, query_y, query_w, query_h, entitys_on_screen);
-        std::sort(entitys_on_screen.begin(), entitys_on_screen.end(),
-            [](const RenderAgentEntity* a, const RenderAgentEntity* b) {
-                return a->layer < b->layer;
-            }
-        );
-        for (const RenderAgentEntity* entity : entitys_on_screen) {
-            if (entity == nullptr) {
-                LOG(LogLevel::Warning, "nullptr in entitys_on_screen");
-                continue;
-            }
-            if (entity->layer == -1)
-                continue;
-            if (!entity->sprite || !entity->sprite->texture || !entity->sprite->texture->texture)
-                continue; // TODO: logging maybe
-
-            const int real_x = (entity->x-x_offset)*zoom * inverse_resolution;
-            const int real_y = (entity->y-y_offset)*zoom * inverse_resolution;
-
-            //LOG(LogLevel::Debug, "Renderring Entity %s at %d;%d", entity->name.c_str(), real_x, real_y);
-            SDL_FRect src_frect;
-            SDL_FRect dst_frect = {
-                (float)real_x,
-                (float)real_y,
-                (float)entity->sprite->animations[0].texture_rects[0].w*zoom * inverse_resolution,
-                (float)entity->sprite->animations[0].texture_rects[0].h*zoom * inverse_resolution
-            };
-            SDL_RectToFRect(&entity->sprite->animations[entity->animation].texture_rects[CURRENT_ANIMATION_FRAME], &src_frect);
-            if (!SDL_RenderTexture(renderer, entity->sprite->texture->texture, &src_frect, &dst_frect))
-                LOG(LogLevel::Warning, "Could not render entity at %d x %d: %s", entity->x, entity->y, SDL_GetError());
-        }
-        
-        // Render text //
-        for (const Text& text : texts) { // TODO: Caching texts to texture
-            TTF_DrawRendererText(text.text, text.x, text.y);
-        }
-
-        // Quadtree renderring
-        if (DEBUG["show_quadtree"].get<bool>()) {
-            agent_quadtree.render(renderer, x_offset, y_offset, zoom, resolution);
-        }
-        entitys_on_screen.clear();
+        root_widget->render(renderer, 0, 0, target[CURRENT_ANIMATION_FRAME]->w, target[CURRENT_ANIMATION_FRAME]->h);
     }
+    
     dirty[CURRENT_ANIMATION_FRAME] = false;
     return true;
 }
@@ -167,6 +89,10 @@ void RenderAgent::render_target() {
 
 void RenderAgent::set_dirty(bool value) {
     for (bool &frame : dirty) frame = value;
+}
+
+SDL_Renderer* RenderAgent::get_renderer() {
+    return renderer;
 }
 
 
@@ -485,8 +411,8 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
     for (int i = 0; i < array_size; ++i) {
         std::string sprite_id = texture_names[i];
         if (player_colour.a != 0)
-            sprite_id = sprite_id + std::to_string(player_num);
-        add_sprite(sprite_id, atlas_name, constructors[i]->x, constructors[i]->y, textures[i]->w, textures[i]->h, REGISTRY->get("textures", texture_names[i], std::filesystem::path("none")));
+            sprite_id = sprite_id + "@" + std::to_string(player_num);
+        add_sprite(sprite_id, atlas_name, {constructors[i]->x, constructors[i]->y, textures[i]->w, textures[i]->h}, REGISTRY->get("textures", texture_names[i], std::filesystem::path("none")));
     }
 
     // Baking
@@ -550,8 +476,8 @@ bool RenderAgent::add_to_atlas(const std::string& atlas_name, const std::string&
 
     std::string sprite_id = texture_name;
     if (player_colour.a != 0)
-        sprite_id = sprite_id + std::to_string(player_num);
-    add_sprite(sprite_id, atlas_name, constructors[1]->x, constructors[1]->y, texture->w, texture->h, REGISTRY->get("textures", texture_name, std::filesystem::path("none")));
+        sprite_id = sprite_id + "@" + std::to_string(player_num);
+    add_sprite(sprite_id, atlas_name, {constructors[1]->x, constructors[1]->y, texture->w, texture->h}, REGISTRY->get("textures", texture_name, std::filesystem::path("none")));
 
     atlas->texture = bake_texture(constructors, player_colour);
     if (!atlas->texture)
@@ -590,56 +516,75 @@ RenderAgentSprite* RenderAgent::get_sprite(const std::string& id, bool suppress_
     return nullptr;
 }
 
-bool RenderAgent::add_sprite(const std::string& id, const std::string& texture_id, const int& x, const int& y, const int& w, const int& h, const std::filesystem::path& sprite_sheet_path) {
+bool RenderAgent::add_sprite(const std::string& id, const std::string& texture_id, const SDL_Rect& rect, const std::filesystem::path& sprite_sheet_path) {
     if (get_sprite(id, true) != nullptr) {
         LOG(LogLevel::Warning, "Could not add sprite \"%s\": already exists.", id.c_str());
         return false;
     }
-    std::vector<SpriteAnimation> animations;
-    if ((sprite_sheet_path.extension() == ".json") || (sprite_sheet_path.extension() == ".jsonc")) {
-        rapidjson::Document sprite_sheet = open_json(sprite_sheet_path);
-        for (auto it = sprite_sheet["frames"].MemberBegin(); it != sprite_sheet["frames"].MemberEnd(); ++it) {
-            std::string key = it->name.GetString();
-
-            SpriteAnimation animation;
-            const rapidjson::Value& array = it->value;
-            for (rapidjson::SizeType frame_index = 0; frame_index < array.Size(); ++frame_index) {
-                if ((int)frame_index >= animation_frames_count) {
-                    LOG(LogLevel::Warning, "Too many frames (>%d) in sprite \"%s\"; animation \"%s\"", animation_frames_count, sprite_sheet_path.u8string().c_str(), key.c_str());
-                    break;
-                }
-                const rapidjson::Value& rect = array[frame_index];
-                animation.texture_rects[frame_index] = {
-                    x+rect["x"].GetInt(),
-                    y+rect["y"].GetInt(),
-                    rect["w"].GetInt(),
-                    rect["h"].GetInt()
-                };
-            }
-            animations.push_back(animation);
-        }
-        if (animations.size() == 0) {
-            LOG(LogLevel::Error, "Animations is empty while creating spirte \"%s\"", id.c_str());
-        }
-    } else {
-        SpriteAnimation animation;
-        for (int i = 0; i < animation_frames_count; ++i) {
-            animation.texture_rects[i] = {x, y, w, h};
-        }
-        animations.push_back(animation);
-    }
-
     RenderAgentTexture* texture = get_texture(texture_id);
     if (!texture)
         return false;
-    agent_sprites[id] = RenderAgentSprite{id, texture, animations};
+    agent_sprites[id] = RenderAgentSprite{id, texture, rect};
+    RenderAgentSprite* sprite = &agent_sprites[id];
+    if ((sprite_sheet_path.extension() == ".json") || (sprite_sheet_path.extension() == ".jsonc")) {
+        rapidjson::Document sprite_sheet = open_json(sprite_sheet_path);
+        if (!sprite_sheet.HasMember("w")) {
+            LOG(LogLevel::Warning, "Could not add sprite \"%s\": sprite sheet has no member \"w\"", id.c_str());
+            return false;
+        }
+        if (!sprite_sheet.HasMember("h")) {
+            LOG(LogLevel::Warning, "Could not add sprite \"%s\": sprite sheet has no member \"h\"", id.c_str());
+            return false;
+        }
+        if (!sprite_sheet["w"].IsInt()) {
+            LOG(LogLevel::Warning, "Could not add sprite \"%s\": member \"w\" is not of type Int", id.c_str());
+            return false;
+        }
+        if (!sprite_sheet["h"].IsInt()) {
+            LOG(LogLevel::Warning, "Could not add sprite \"%s\": member \"h\" is not of type Int", id.c_str());
+            return false;
+        }
+        sprite->rect.w = sprite_sheet["w"].GetInt();
+        sprite->rect.h = sprite_sheet["h"].GetInt();
+
+        if (!sprite_sheet.HasMember("animations")) {
+            LOG(LogLevel::Warning, "Could not add sprite \"%s\": sprite sheet has no member \"animations\"", id.c_str());
+            return false;
+        }
+        if (!sprite_sheet["animations"].IsArray()) {
+            LOG(LogLevel::Warning, "Could not add sprite \"%s\": member \"animations\" is not of type Array", id.c_str());
+            return false;
+        }
+        for (rapidjson::SizeType animation_index = 0; animation_index < sprite_sheet["animations"].Size(); ++animation_index) {
+            rapidjson::Value& animation = sprite_sheet["animations"][animation_index];
+            if (!animation.IsArray()) {
+                LOG(LogLevel::Warning, "Could not add animation (index %d) to sprite \"%s\": animation is not of type Array", animation_index, id.c_str());
+                continue;
+            }
+            if (static_cast<int>(animation.Size()) != animation_frames_count) {
+                LOG(LogLevel::Warning, "Could not add animation (index %d) to sprite \"%s\": animation has wrong length: is %zu, expected %d.", animation_index, id.c_str(), animation.Size(), animation_frames_count);
+                continue;
+            }
+            sprite->animations.push_back(std::array<Uint8, animation_frames_count>());
+            std::array<Uint8, animation_frames_count>* animation_array = &sprite->animations.back();
+            animation_array->fill(0);
+            for (rapidjson::SizeType frame_index = 0; frame_index < animation.Size(); ++frame_index) {
+                if (!animation[frame_index].IsInt()) {
+                    LOG(LogLevel::Warning, "Could not load frame %d of animation %d to sprite \"%s\": animation is not of type Array", static_cast<int>(frame_index), static_cast<int>(animation_index), id.c_str());
+                    continue;
+                }
+                (*animation_array)[frame_index] = static_cast<Uint8>(animation[frame_index].GetInt());
+            }
+        }
+    } else {
+        sprite->animations.push_back({});
+    }
     LOG(LogLevel::Debug, "Added new Sprite %s", id.c_str());
     /*int animation_index = 0;
-    for (const auto& animation : animations) {
+    for (const auto& animation : sprite->animations) {
         LOG(LogLevel::Debug, "   %d", animation_index);
         for (int i = 0; i < 12; ++i) {
-            const SDL_Rect& rect = animation.texture_rects[i];
-            LOG(LogLevel::Debug, "      Frame %d: %d, %d, %d, %d", i, rect.x, rect.y, rect.w, rect.h);
+            LOG(LogLevel::Debug, "      Frame %d: %d", i, animation[i]);
         }
         animation_index++;
     }*/
@@ -665,81 +610,12 @@ bool RenderAgent::check_sprite_ptr(RenderAgentSprite* ptr) {
 
 
 
-RenderAgentEntity* RenderAgent::add_entity(const std::string& sprite_id, const uint8_t& animation, const int& x, const int& y, const int& layer, const int& rotation, bool movable, bool allow_subdivision) {
-    RenderAgentEntity entity;
-    entity.sprite = get_sprite(sprite_id);
-    if (!entity.sprite) {
-        LOG(LogLevel::Warning, "Could not add entity at %d x %d: sprite \"%s\" does not exist.", x, y, sprite_id.c_str());
+Widgets::Widget* RenderAgent::get_widget(const std::string& id, bool suppress_logs) {
+    const auto it = widget_lookup.find(id);
+    if (it == widget_lookup.end()) {
+        if (!suppress_logs)
+            LOG(LogLevel::Warning, "Requested non-existent widget with id \"%s\".", id.c_str());
         return nullptr;
     }
-    if (layer == -1) {
-        highest_layer = highest_layer+1;
-        entity.layer = highest_layer;
-    } else {
-        highest_layer = std::max(highest_layer, layer);
-        entity.layer = layer;
-    }
-
-    entity.x = x;
-    entity.y = y;
-    entity.animation = animation;
-    entity.animation_frame = 0;
-    entity.rotation = rotation;
-    entity.movable = movable;
-
-    agent_entitys.push_back(entity);
-    bool status = agent_quadtree.insert(&agent_entitys.back(), allow_subdivision);
-    if (!status) {
-        LOG(LogLevel::Warning, "Could not add new entity at X: %d, Y: %d; w: %d, h: %d, layer: %d, rotation: %d: quadtree did not accept entry", x, y, entity.sprite->animations[0].texture_rects[0].w, entity.sprite->animations[0].texture_rects[0].h, entity.layer, rotation);
-        return nullptr;
-    }
-    return &agent_entitys.back();
-}
-
-RenderAgentEntity* RenderAgent::insert_entity(RenderAgentEntity& entity, bool allow_subdivision) {
-    agent_entitys.push_back(entity);
-    bool status = agent_quadtree.insert(&agent_entitys.back(), allow_subdivision);
-    if (!status) {
-        LOG(LogLevel::Warning, "Could not insert entity at X: %d, Y: %d, layer: %d, rotation: %d: quadtree did not accept entry", entity.x, entity.y, entity.layer, entity.rotation);
-        return nullptr;
-    }
-    return &agent_entitys.back();
-}
-
-bool RenderAgent::trigger_subdivision() {
-    return agent_quadtree.subdivide();
-}
-
-RenderAgentEntity* RenderAgent::get_entity(const int& x, const int& y, bool suppress_logs) {
-    std::vector<RenderAgentEntity*> result;
-    agent_quadtree.query(x, y, agent_quadtree.width-x, agent_quadtree.height-y, result);
-    if (result.size() > 0) {
-        return result[0];
-    }
-
-    if (!suppress_logs)
-        LOG(LogLevel::Warning, "Requested non-existent entity at %d x %d", x, y);
-    return nullptr;
-}
-
-bool RenderAgent::delete_entity(RenderAgentEntity* entity) {
-    if (!entity)
-        return false;
-
-    agent_quadtree.remove(entity);
-
-    auto it = std::find_if(
-        agent_entitys.begin(),
-        agent_entitys.end(),
-        [entity](RenderAgentEntity& current) {
-            return &current == entity;
-        }
-    );
-
-    if (it != agent_entitys.end()) {
-        agent_entitys.erase(it);
-        entity = nullptr;
-        return true;
-    }
-    return false;
+    return it->second;
 }

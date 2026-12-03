@@ -1,5 +1,6 @@
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_pixels.h>
+#include <algorithm>
 #include <string>
 #include <filesystem>
 #include <vector>
@@ -12,6 +13,8 @@
 
 #include "utils/logger.hpp"
 #include "utils/json.hpp"
+#include "utils/coordinates.hpp"
+#include "utils/uuid.hpp"
 
 #include "settings/locations.hpp"
 
@@ -25,13 +28,11 @@ bool ActorHandler::execute_actor_function(ActorInstance* instance, const std::st
         return true;
     }
     functions_to_execute = it->second;
-    const std::string instance_id = instance->id;
-
     for (auto& function : functions_to_execute) {
         rapidjson::Document arguments(rapidjson::kArrayType);
         rapidjson::Document::AllocatorType& allocator = arguments.GetAllocator();
         rapidjson::Value arg0;
-        arg0.SetString(instance->id.c_str(), allocator);
+        arg0.SetString(instance->uuid.str().c_str(), allocator);
         arguments.PushBack(arg0, allocator);
         for (rapidjson::SizeType i = 0; i < function.arguments.Size(); i++) {
             rapidjson::Value arg;
@@ -46,9 +47,9 @@ bool ActorHandler::execute_actor_function(ActorInstance* instance, const std::st
     return true;
 }
 
-ActorHandler::ActorHandler(const SDL_Color& player_colour, Uint8 player_num) {
-    this->player_colour = player_colour;
-    this->player_num = player_num;
+ActorHandler::ActorHandler(Player* player, Map* map) {
+    this->player = player;
+    this->map = map;
 }
 
 ActorHandler::~ActorHandler() {};
@@ -82,12 +83,15 @@ bool ActorHandler::load_actor(const std::string& id) {
         LOG(LogLevel::Error, "Could not load actor \"%s\": json file \"%s\" has one or more incorrect types. Should be: [\"name\": str, \"type\": str, \"hp\": int, \"code\": Object]", id.c_str(), path.u8string().c_str());
         return false;
     }
+    const std::string sprite_id = id+"@"+std::to_string(player->number);
+    if (std::find(map->actor_ids.begin(), map->actor_ids.end(), sprite_id) == map->actor_ids.end())
+        map->actor_ids.push_back(sprite_id);
     Actor actor = {
         id,
         actor_json["name"].GetString(),
         actor_json["type"].GetString(),
-        id+std::to_string(player_num),
-        actor_json["hp"].GetInt()
+        static_cast<Uint32>(std::distance(map->actor_ids.begin(), std::find(map->actor_ids.begin(), map->actor_ids.end(), sprite_id))),
+        static_cast<Uint16>(actor_json["hp"].GetInt())
     };
     if (actor_json.HasMember("movement_speed")) {
         if (!actor_json["movement_speed"].IsInt())
@@ -149,60 +153,66 @@ Actor* ActorHandler::get_actor(const std::string& id, bool suppress_logs) {
     return nullptr;
 }
 
-ActorInstance* ActorHandler::spawn_actor(const std::string& id, const int& col, const int& row, const bool ignore_occupied) {
-    MapTile* tile = MAIN_MAP->get_tile(col, row);
+ActorInstance* ActorHandler::spawn_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied) {
+    MapTile* tile = map->get_tile(coords);
     if (tile == nullptr) {
-        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: tile does not exist.", id.c_str(), col, row);
+        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: tile does not exist.", id.c_str(), coords.x, coords.y);
         return nullptr;
     }
     if ((tile->actors.size() != 0) && !ignore_occupied) {
-        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: an instance already exists at that tile.", id.c_str(), col, row);
+        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: an instance already exists at that tile.", id.c_str(), coords.x, coords.y);
         return nullptr;
     }
-    if (get_actor(id, true) == nullptr) {
+    Actor* parent = get_actor(id, true);
+    if (!parent) {
         if (!load_actor(id)) {
-            LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: could not add actor.", id.c_str(), col, row);
+            LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: could not add actor.", id.c_str(), coords.x, coords.y);
+            return nullptr;
+        }
+        parent = get_actor(id);
+        if (!parent) {
+            LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: parent not loaded.", id.c_str(), coords.x, coords.y);
             return nullptr;
         }
     }
-    Actor* parent = get_actor(id);
-    if (!parent) {
-        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: parent not loaded.", id.c_str(), col, row);
-        return nullptr;
-    }
-    int instances_same_actor_count = 0;
-    for (auto& entry : instances) {
-        if (entry.id == id)
-            instances_same_actor_count++;
-    }
-    const std::string entity_id = id + std::string("-") + std::to_string(instances_same_actor_count);
     ActorInstance instance = {
-        entity_id,
+        UUID4(),
         parent,
-        player_num,
+        player->number,
         parent->max_hp,
         parent->max_hp,
         parent->movement_speed,
         parent->attack_value,
         parent->defence_value,
-        col,
-        row
+        coords
     };
     instances.push_back(instance);
     tile->actors.push_back(&instances.back());
 
+    size_t before = instances.size();
     execute_actor_function(&instances.back(), "spawn");
 
-    LOG(LogLevel::Debug, "Spawned instance of \"%s\" at %d %d. Length is now: %d; Length of tile->actors: %d", id.c_str(), col, row, instances.size(), tile->actors.size());
+    LOG(LogLevel::Debug, "Spawned instance of \"%s\" at %d %d. Length is now: %d; Length of tile->actors: %d", id.c_str(), coords.x, coords.y, instances.size(), tile->actors.size());
+    if (instances.size() != before)
+        return nullptr;
     return &instances.back();
 }
 
-bool ActorHandler::delete_instance(const std::string& id) {
-    int index = get_instance_index(id);
+ActorInstance* ActorHandler::spawn_actor(Uint8 id_index, const TileCoords& coords, const bool ignore_occupied) {
+    if (id_index >= map->actor_ids.size()) {
+        LOG(LogLevel::Warning, "Could not spawn instance of actor (index %d) at %d %d: id index (%d) out of bounds (%zu).", id_index, coords.x, coords.y, id_index, map->actor_ids.size());
+        return nullptr;
+    }
+    const std::string id = map->actor_ids[id_index];
+    return spawn_actor(id, coords, ignore_occupied);
+}
+
+bool ActorHandler::delete_instance(const UUID4& uuid) {
+    int index = get_instance_index(uuid);
     ActorInstance* instance = &instances[index];
-    MapTile* tile = MAIN_MAP->get_tile(instance->x, instance->y);
+    MapTile* tile = MAIN_MAP->get_tile(instance->coords);
     for (size_t i = 0; i < tile->actors.size(); ++i) {
-        if (tile->actors[i]->id == id)
+        if (tile->actors[i]->uuid == uuid)
             tile->actors.erase(tile->actors.begin()+i);
     }
     if (index >= 0)
@@ -210,29 +220,29 @@ bool ActorHandler::delete_instance(const std::string& id) {
     return true;
 }
 
-ActorInstance* ActorHandler::get_instance(const std::string& id, bool suppress_logs) {
+ActorInstance* ActorHandler::get_instance(const UUID4& uuid, bool suppress_logs) {
     for (auto& instance : instances) {
-        if (instance.id == id) {
+        if (instance.uuid == uuid) {
             return &instance;
         }
     }
 
     if (!suppress_logs)
-        LOG(LogLevel::Warning, "Requested non-existent instance with id \"%s\"", id);
+        LOG(LogLevel::Warning, "Requested non-existent instance with id %s", uuid.str().c_str());
     return nullptr;
 }
 
-int ActorHandler::get_instance_index(const std::string& id, bool suppress_logs) {
+int ActorHandler::get_instance_index(const UUID4& uuid, bool suppress_logs) {
     int index = 0;
     for (auto& instance : instances) {
-        if (instance.id == id) {
+        if (instance.uuid == uuid) {
             return index;
         }
         index++;
     }
 
     if (!suppress_logs)
-        LOG(LogLevel::Warning, "Requested non-existent instance with id \"%s\"", id);
+        LOG(LogLevel::Warning, "Requested non-existent instance with id %s", uuid.str().c_str());
     return -1;
 }
 

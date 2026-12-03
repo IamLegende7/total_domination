@@ -3,10 +3,9 @@ project(Total_Domination)
 
 
 option(PROFILING                         "Enable gprof profiling"                                                           OFF)
-set(   OS "linux-gnu" CACHE STRING       "OS to compile for (from GNU/Linux). ['linux-gnu', 'linux-android', 'windows']"       )
+set(   OS "linux-gnu"       CACHE STRING "OS to compile for (from GNU/Linux). ['linux-gnu', 'linux-android', 'windows']"       )
 set(   ANDROID_VERSION "17" CACHE STRING "Android version to use. Default: '17'"                                               )
 option(DEDICATED_SERVER                  "Compile the dedicated server aswell. You will need it for singleplayer."          ON )
-option(CLEAN_BUILD                       "Remove old build files."                                                          OFF)
 option(RELEASE                           "Compile without debugging option."                                                OFF)
 option(DOWNLOAD                          "Download submodules"                                                              ON )
 option(STANDALONE                        "Compile dependencies like SDL3 and ship with them"                                ON )
@@ -15,7 +14,7 @@ option(DXC_SHADER_SUPPORT                "Compile or fetch the DXC compiler lib"
 
 string(COMPARE EQUAL "${OS}" "linux-gnu"     USING_LINUX  )
 string(COMPARE EQUAL "${OS}" "linux-android" USING_ANDROID)
-string(COMPARE EQUAL "${OS}" "linux-windows" USING_WINDOWS)
+string(COMPARE EQUAL "${OS}" "windows"       USING_WINDOWS)
 
 
 set(CMAKE_CXX_STANDARD 17)
@@ -45,10 +44,6 @@ if(DOWNLOAD)
     endif()
 endif()
 
-if(CLEAN_BUILD)
-    file(REMOVE_RECURSE "${ROOT_DIR}/build")
-    file(REMOVE_RECURSE "${ROOT_DIR}/bin")
-endif()
 file(MAKE_DIRECTORY "${ROOT_DIR}/build")
 file(MAKE_DIRECTORY "${ROOT_DIR}/bin")
 file(MAKE_DIRECTORY "${ROOT_DIR}/bin/lib")

@@ -6,11 +6,12 @@
 
 #include "utils/logger.hpp"
 
-Player::Player(const int& number, const std::string& name, const std::string& faction, const SDL_Color& colour) {
+Player::Player(Map* map, Uint8 number, const std::string& name, const std::string& faction, const SDL_Color& colour) {
     this->number = number;
     this->name = name;
     this->faction = faction;
-    actor_handler = new ActorHandler(colour, number);
+    this->colour = colour;
+    actor_handler = new ActorHandler(this, map);
     for (auto& [key, value] : REGISTRY->get_category("resources")) {
         resources[key] = 0;
     }

@@ -1,0 +1,36 @@
+{
+    "id": "widget:combat:main_bubbles",
+    "type": "Bubbles",
+    "children": [
+        {
+        //    "id": "widget:combat:main_layout",
+        //    "type": "VerticalLayout",
+        //    "anchor": "top_left",
+        //    "width": 1.0,
+        //    "height": 1.0,
+        //    "children": [
+        //        {
+                    "id": "widget:combat:map_view",
+                    "type": "MapView",
+                    "children": []
+        //        }
+        //    ]
+        },
+        {
+            "id": "widget:combat:fps_view",
+            "type": "Text",
+            "anchor": "top_left",
+            "x": 0.02,
+            "y": 0.02,
+            "children": []
+        },
+        {
+            "id": "widget:combat:tps_view",
+            "type": "Text",
+            "anchor": "top_left",
+            "x": 0.02,
+            "y": 0.08,
+            "children": []
+        }
+    ]
+}

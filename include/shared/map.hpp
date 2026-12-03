@@ -10,40 +10,46 @@
 #include <memory>
 #include "rapidjson/rapidjson.h"
 
+#include "utils/coordinates.hpp"
 #include "utils/iff.hpp"
-#include "player.hpp"
 
+#include "player.hpp"
 #include "actors.hpp"
 
-inline constexpr int chunk_size = 16;
+inline constexpr Uint8 chunk_size = 16;
 
 struct MapTile {
-    std::string base = "td:none";
-    std::string top = "td:none";
-    int height = 0;
-    int x, y;
+    Uint8 top_index  = 0;
+    Uint8 base_index = 0;
+    Uint8 height = 0;
+    Uint8 surrounding_height = 0xFF;   // Only used by the client
+    TileCoords coords{0, 0};
     std::vector<ActorInstance*> actors;
 };
 
 struct MapChunk {
     MapTile data[chunk_size][chunk_size];
 
-    MapChunk() {};
+    /*MapTile* operator()(Uint8 x, Uint8 y) {
+        if (x >= chunk_size || y >= chunk_size)
+            return nullptr;
+        return &data[x][y];
+    };*/
 };
 
 class Map {
     private:
         std::vector<std::vector<MapChunk>> map_data;
-    public:
-        virtual bool _load_chunk_data_json(rapidjson::Value& chunk_json, const size_t& chunk_x, const size_t& chunk_y);
+
+        bool _load_chunk_data_json(rapidjson::Value& chunk_json, const ChunkCoords& coords);
         bool _load_actors_json(rapidjson::Value& actors_json);
-        virtual bool _load_chunk_data_iff(IFF_RawChunk* chunk_data, const size_t& chunk_x, const size_t& chunk_y);
+        bool _load_chunk_data_iff(IFF_RawChunk* chunk_data, const ChunkCoords& coords);
         bool _load_actors_iff(IFF_FormChunk* actor_list);
         void _allocate();
-
-        std::vector<std::unique_ptr<Player>>* players;
+    public:
+        std::vector<std::unique_ptr<Player>> players;
         std::vector<std::string> tile_ids;
-        std::vector<std::string> actor_ids; // only for loading iff files
+        std::vector<std::string> actor_ids;
 
         std::string name;
         std::filesystem::path path;
@@ -53,19 +59,18 @@ class Map {
         Uint32 version;
         Uint32 rows; // rows of chunks
         Uint32 cols;
-        std::string atlas_name;
         bool iff; // true = iff; false = json
 
-        std::tuple<int, int, int, int> get_surrounding(const int& col, const int& row);
-        MapChunk* get_chunk(const int& chunk_x, const int& chunk_y, const bool& suppress_logs=false);
-        MapTile* get_tile(const int& col, const int& row, const bool& suppress_logs=false);
+        Uint8 get_surrounding(const TileCoords& coords);
+        MapChunk* get_chunk(const ChunkCoords& coords, const bool& suppress_logs=false);
+        MapTile* get_tile(const TileCoords& coords, const bool& suppress_logs=false);
 
         bool load_actors();
-        virtual bool load_chunks(const std::vector<std::tuple<Uint32, Uint32>>& chunk_positions);
+        bool load_chunks(const std::vector<ChunkCoords>& chunk_positions);
         bool save(const std::filesystem::path& path);
 
         // INIT & CLEANUP //
-        Map(const std::filesystem::path& map_path, std::vector<std::unique_ptr<Player>>& players);
+        Map(const std::filesystem::path& map_path);
         ~Map();
 };
 
