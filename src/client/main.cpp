@@ -150,7 +150,7 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                 }
                 
                 if ((SETTINGS["input_mode"].get<int>() == 0) || (SETTINGS["input_mode"].get<int>() == 4)) {
-                    MAIN_RENDER_AGENT->render(CAMERA.zoom, CAMERA.x, CAMERA.y, true, RENDER_SETTINGS["resolution"].get<int>()); // TODO: remove
+                    MAIN_RENDER_AGENT->render(); // TODO: remove
                     // Change to palace actor pos
                     TILE_SELECTION = {0, 0};
                     MapTile* selected_tile = MAIN_MAP->get_tile(TILE_SELECTION);
@@ -201,10 +201,8 @@ SDL_AppResult SDL_AppIterate(void* appState) {
     if (MODE == 0) {
         // TODO
     } else if (MODE == 1) {
-        bool changed_main = MAIN_RENDER_AGENT->render(CAMERA.zoom, CAMERA.x, CAMERA.y, true, RENDER_SETTINGS["resolution"].get<int>());
-        if (changed_main || new_animation_frame) {
-            MAIN_RENDER_AGENT->render_target();
-        }
+        MAIN_RENDER_AGENT->step_animations();
+        MAIN_RENDER_AGENT->render();
         SDL_RenderPresent(RENDERER);
     }
     frame_count++;

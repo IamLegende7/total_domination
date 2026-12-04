@@ -11,7 +11,7 @@ inline std::map<std::string, Setting> SETTINGS;
 inline void init_main_settings(const std::filesystem::path& config_file) {
     // Misc //
     SETTINGS["font"] =                 Setting(replace_locations(load_setting<std::filesystem::path>(config_file, "Misc", "font", "$resource_dir$/fonts/RobotoMono-Regular.ttf")));
-    SETTINGS["font_size"] =            Setting(load_setting<int>(config_file, "Misc", "font_size", 50));
+    SETTINGS["font_size"] =            Setting(load_setting<float>(config_file, "Misc", "font_size", 25.0f));
     SETTINGS["initial_camera_zoom"] =  Setting(load_setting<int>(config_file, "Misc", "initial_camera_zoom", 5));
     // MapLoading //
     SETTINGS["loading_type"] =         Setting(load_setting<int>(config_file, "MapLoading", "loading_type", 1));
@@ -30,6 +30,8 @@ inline void init_main_settings(const std::filesystem::path& config_file) {
     // Input //
     SETTINGS["input_mode"] =           Setting(load_setting<int>(config_file, "Input", "input_mode", 0));
     SETTINGS["camera_speed"] =         Setting(load_setting<int>(config_file, "Input", "camera_speed", 1));
+    SETTINGS["camera_bezier_p1"] =     Setting(load_setting<float>(config_file, "Input", "camera_bezier_p1", 0.5f));
+    SETTINGS["camera_bezier_p2"] =     Setting(load_setting<float>(config_file, "Input", "camera_bezier_p2", 0.5f));
 }
 
 #endif

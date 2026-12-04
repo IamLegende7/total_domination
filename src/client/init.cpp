@@ -171,7 +171,7 @@ SDL_AppResult init(void** appState, int argc, char** argv) {
 
     // TTF font loading //
     LOG(LogLevel::Info, "Loading Fonts..");
-    MAIN_RENDER_AGENT->add_font("def_font", SETTINGS["font"].get<std::filesystem::path>(), (float)(SETTINGS["font_size"].get<int>()/10));
+    MAIN_RENDER_AGENT->add_font("def_font", SETTINGS["font"].get<std::filesystem::path>(), SETTINGS["font_size"].get<float>());
 
     // Mod Server //
     LOG(LogLevel::Info, "Starting ModServer..");

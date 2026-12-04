@@ -50,41 +50,40 @@ RenderAgent::~RenderAgent() {
 
 
 
-bool RenderAgent::render(const int /*zoom*/, const int /*x_offset*/, const int /*y_offset*/, const bool clear_renderer, const int /*resolution*/, SDL_Color clear_colour) { // TODO: remove unneeded arguments
-    if (!dirty[CURRENT_ANIMATION_FRAME])
-        return false;
+bool RenderAgent::render(bool clear_renderer, SDL_Color clear_colour) {
+    if (dirty[CURRENT_ANIMATION_FRAME]) {
+        if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+            // Set target //
+            if (
+                !target[CURRENT_ANIMATION_FRAME]
+                || (target[CURRENT_ANIMATION_FRAME]->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>())) // TODO: remove division
+                || (target[CURRENT_ANIMATION_FRAME]->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()))
+            ) {
+                target[CURRENT_ANIMATION_FRAME] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
+            }
+            SDL_SetRenderTarget(renderer, target[CURRENT_ANIMATION_FRAME]);
+
+            if (clear_renderer) {
+                SDL_SetRenderDrawColor(renderer, clear_colour.r, clear_colour.g, clear_colour.b, clear_colour.a);
+                SDL_RenderClear(renderer);
+            }
+
+            root_widget->render(renderer, 0, 0, target[CURRENT_ANIMATION_FRAME]->w, target[CURRENT_ANIMATION_FRAME]->h);
+        }
+        
+        dirty[CURRENT_ANIMATION_FRAME] = false;
+    }
 
     if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
-        // Set target //
-        if (
-            !target[CURRENT_ANIMATION_FRAME]
-            || (target[CURRENT_ANIMATION_FRAME]->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>())) // TODO: remove division
-            || (target[CURRENT_ANIMATION_FRAME]->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()))
-        ) {
-            target[CURRENT_ANIMATION_FRAME] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
-        }
-        SDL_SetRenderTarget(renderer, target[CURRENT_ANIMATION_FRAME]);
-
-        if (clear_renderer) {
-            SDL_SetRenderDrawColor(renderer, clear_colour.r, clear_colour.g, clear_colour.b, clear_colour.a);
-            SDL_RenderClear(renderer);
-        }
-
-        root_widget->render(renderer, 0, 0, target[CURRENT_ANIMATION_FRAME]->w, target[CURRENT_ANIMATION_FRAME]->h);
+        SDL_SetTextureScaleMode(target[CURRENT_ANIMATION_FRAME], SDL_SCALEMODE_NEAREST);
+        SDL_SetRenderTarget(renderer, NULL);
+        RenderState* current_state = &RENDER_STATES[CURRENT_RENDER_STATE];
+        SDL_SetGPURenderState(renderer, current_state->state);
+        SDL_RenderTexture(renderer, target[CURRENT_ANIMATION_FRAME], NULL, NULL);
+        SDL_SetGPURenderState(renderer, NULL);
     }
-    
-    dirty[CURRENT_ANIMATION_FRAME] = false;
-    return true;
-}
 
-void RenderAgent::render_target() {
-    //LOG(LogLevel::Debug, "Starting Renderpass");
-    SDL_SetTextureScaleMode(target[CURRENT_ANIMATION_FRAME], SDL_SCALEMODE_NEAREST);
-    SDL_SetRenderTarget(renderer, NULL);
-    RenderState* current_state = &RENDER_STATES[CURRENT_RENDER_STATE];
-    SDL_SetGPURenderState(renderer, current_state->state);
-    SDL_RenderTexture(renderer, target[CURRENT_ANIMATION_FRAME], NULL, NULL);
-    SDL_SetGPURenderState(renderer, NULL);
+    return true;
 }
 
 void RenderAgent::set_dirty(bool value) {
@@ -605,4 +604,30 @@ Widgets::Widget* RenderAgent::get_widget(const std::string& id, bool suppress_lo
         return nullptr;
     }
     return it->second;
+}
+
+
+
+void RenderAgent::bezier(const std::string& id, Animations::Bezier&& animation) {
+    active_animations.insert_or_assign(id, std::move(animation));
+}
+
+Animations::Bezier* RenderAgent::get_animation(const std::string& id, bool suppress_logs) {
+    const auto it = active_animations.find(id);
+    if (it == active_animations.end()) {
+        if (!suppress_logs)
+            LOG(LogLevel::Warning, "Requested non-existent animation with id \"%s\".", id.c_str());
+        return nullptr;
+    }
+    return &it->second;
+}
+
+void RenderAgent::step_animations() {
+    for (auto it = active_animations.begin(); it != active_animations.end();) {
+        it->second.step();
+        if (it->second.is_done())
+            it = active_animations.erase(it);
+        else
+            ++it;
+    }
 }

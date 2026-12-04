@@ -22,7 +22,7 @@
 // Setting class //
 class Setting {
     public:
-        using SettingType = std::variant<bool, int, std::string, std::filesystem::path>;
+        using SettingType = std::variant<bool, int, float, std::string, std::filesystem::path>;
 
         Setting() {}
 
@@ -94,6 +94,8 @@ inline T load_setting(std::filesystem::path file, const std::string& section, co
         result = std::string(loaded_value);
     } else if constexpr(std::is_same<T, int>::value) {
         result = std::stoi(std::string(loaded_value));
+    } else if constexpr(std::is_same<T, float>::value) {
+        result = std::stof(std::string(loaded_value));
     } else if constexpr(std::is_same<T, bool>::value) {
         result = (std::strcmp(loaded_value, "true") == 0 || std::strcmp(loaded_value, "1") == 0);
     } else if constexpr(std::is_same<T, std::filesystem::path>::value) {

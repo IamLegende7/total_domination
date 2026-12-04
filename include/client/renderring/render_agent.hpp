@@ -13,6 +13,7 @@
 
 #include "renderring/agent_datatypes.hpp"
 #include "renderring/widgets.hpp"
+#include "renderring/animations.hpp"
 
 struct TextureConstructor {
     SDL_Texture* texture;
@@ -27,10 +28,11 @@ class RenderAgent {
 
         std::unordered_map<std::string, RenderAgentTexture> agent_textures;
         std::unordered_map<std::string, RenderAgentSprite> agent_sprites;
-
         std::unordered_map<std::string, TTF_Font*> fonts;
 
         std::unique_ptr<Widgets::Widget> root_widget = Widgets::pages_factory();
+
+        std::unordered_map<std::string, Animations::Bezier> active_animations;
     public:
         TTF_TextEngine* text_engine = nullptr;
         std::unordered_map<std::string, Widgets::Widget*> widget_lookup;
@@ -43,8 +45,7 @@ class RenderAgent {
         RenderAgent(RenderAgent&&) = delete;
         RenderAgent& operator=(RenderAgent&&) = delete;
         
-        bool render(const int zoom=0, const int x_offset=0, const int y_offset=0, const bool clear_renderer=true, const int resolution=1, SDL_Color clear_colour={26, 26, 26, 255});
-        void render_target();
+        bool render(bool clear_renderer=true, SDL_Color clear_colour={26, 26, 26, 255});
         void set_dirty(bool value = true);
         SDL_Renderer* get_renderer();
 
@@ -78,6 +79,11 @@ class RenderAgent {
         // Widgets
         // TODO: load_page function
         Widgets::Widget* get_widget(const std::string& id, bool suppress_logs=false);
+
+        // Animations
+        void bezier(const std::string& id, Animations::Bezier&& animation);
+        Animations::Bezier* get_animation(const std::string& id, bool suppress_logs=false);
+        void step_animations();
 };
 
 #endif

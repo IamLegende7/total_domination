@@ -1,6 +1,7 @@
 #include <SDL3/SDL_stdinc.h>
 #include <cstdint>
 #include <algorithm>
+#include <cmath>
 
 #include "inputs/keybind_funcs.hpp"
 #include "inputs/inputs.hpp"
@@ -15,6 +16,8 @@
 #include "utils/logger.hpp"
 #include "utils/coordinates.hpp"
 
+#include "settings/main.hpp"
+
 // Reloading settings
 #include "callback_functions.hpp"
 
@@ -26,8 +29,8 @@ bool update_selected_tile() {
         return false;
     }
     WindowCoords window_coords = selected_tile->coords.to_window_coords();
-    CAMERA.x = window_coords.x;
-    CAMERA.y = window_coords.y;
+    MAIN_RENDER_AGENT->bezier("td:animation:camera", Animations::Bezier(&CAMERA.x, &CAMERA.y, window_coords.x, window_coords.y,
+        SETTINGS["camera_bezier_p1"].get<float>(), SETTINGS["camera_bezier_p2"].get<float>(), SETTINGS["camera_speed"].get<int>()));
     return true;
 }
 
