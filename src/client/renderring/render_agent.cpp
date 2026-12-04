@@ -221,23 +221,8 @@ bool RenderAgent::add_texture(const std::string& id, const std::string& texture_
     return true;
 }
 
-SDL_Texture* RenderAgent::bake_texture(std::vector<TextureConstructor*> constructors, const SDL_Color& player_colour) {
+SDL_Texture* RenderAgent::bake_texture(std::vector<TextureConstructor*> constructors) {
     int array_size = constructors.size();
-    std::vector<SDL_Texture*> textures = std::vector<SDL_Texture*>(array_size, nullptr);
-
-    // Loading Textures
-    for (int i = 0; i < array_size; ++i) {
-        if (!constructors[i])
-            continue;
-        RenderAgentTexture* tmp_texture = get_texture(constructors[i]->texture, true);
-        if (!tmp_texture) {
-            textures[i] = load_texture(constructors[i]->texture, player_colour);
-            if (!textures[i])
-                LOG(LogLevel::Warning, "Could not load texture while baking; skipping.");
-        } else {
-            textures[i] = tmp_texture->texture;
-        }
-    }
 
     // Size
     int surface_width = 0;
@@ -245,42 +230,39 @@ SDL_Texture* RenderAgent::bake_texture(std::vector<TextureConstructor*> construc
     for (int i = 0; i < array_size; ++i) {
         if (!constructors[i])
             continue;
-        if (!textures[i])
+        if (!constructors[i]->texture)
             continue;
-        surface_width = std::max(surface_width, constructors[i]->x+textures[i]->w);
-        surface_height = std::max(surface_height, constructors[i]->y+textures[i]->h);
+        surface_width = std::max(surface_width, constructors[i]->x+constructors[i]->texture->w);
+        surface_height = std::max(surface_height, constructors[i]->y+constructors[i]->texture->h);
     }
     if (DEBUG["all_debug_logs"].get<bool>())
         LOG(LogLevel::Debug, "Bake surface is %d x %d", surface_width, surface_height);
 
     // Renderring
-    //SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, surface_width, surface_height);
-    SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, surface_width, surface_height); // Use super small pixelformats
+    SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
+    SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, surface_width, surface_height);
+    //SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, surface_width, surface_height);
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     SDL_SetRenderTarget(renderer, texture);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
     SDL_RenderClear(renderer);
     for (int i = 0; i < array_size; ++i) {
         if (!constructors[i])
             continue;
-        if (!textures[i])
+        if (!constructors[i]->texture)
             continue;
         SDL_FRect dstrect = {
             (float)(constructors[i]->x),
             (float)(constructors[i]->y),
-            (float)(textures[i]->w),
-            (float)(textures[i]->h)
+            (float)(constructors[i]->texture->w),
+            (float)(constructors[i]->texture->h)
         };
-        if (!SDL_RenderTexture(renderer, textures[i], NULL, &dstrect))
-            LOG(LogLevel::Warning, "Could not render texture \"%s\": %s", constructors[i]->texture.c_str(), SDL_GetError());
+        if (!SDL_RenderTexture(renderer, constructors[i]->texture, NULL, &dstrect))
+            LOG(LogLevel::Warning, "Could not render texture: %s", SDL_GetError());
     }
 
-    // Cleanup
-    for (int i = 0; i < array_size; ++i) {
-        if (textures[i])
-            SDL_DestroyTexture(textures[i]);
-    }
-    SDL_SetRenderTarget(renderer, nullptr);
+    SDL_SetRenderTarget(renderer, old_target);
     return texture;
 }
 
@@ -318,8 +300,8 @@ std::filesystem::path RenderAgent::get_png_path(const std::string& name) {
     }
 }
 
-bool RenderAgent::find_atlas_pos(RenderAgentTexture* atlas, SDL_Texture* texture, TextureConstructor* constructor) {
-    if (!texture)
+bool RenderAgent::find_atlas_pos(RenderAgentTexture* atlas, TextureConstructor* constructor) {
+    if (!constructor->texture)
         return false;
     if (!atlas)
         return false;
@@ -333,30 +315,28 @@ bool RenderAgent::find_atlas_pos(RenderAgentTexture* atlas, SDL_Texture* texture
         y = 0;
         // Rows height is diffrent from textures height
         for (std::size_t row = 0; row < rows_x.size(); ++row) {
-            if ((texture->h == rows_h[row]) && (rows_x[row]+texture->w <= atlas->size)) {
+            if ((constructor->texture->h == rows_h[row]) && (rows_x[row]+constructor->texture->w <= atlas->size)) {
                 constructor->x = rows_x[row];
                 constructor->y = y;
-                rows_x[row] += texture->w;
-                LOG(LogLevel::Debug, "Texture Constructor \"%s\" found simple pos at %d %d", constructor->texture.c_str(), constructor->x, constructor->y);
+                rows_x[row] += constructor->texture->w;
                 return true;
             }
             y += rows_h[row];
         }
         // New row, not expanding atlas
-        if (y+texture->h <= atlas->size) {
+        if (y+constructor->texture->h <= atlas->size) {
             constructor->x = 0;
             constructor->y = y;
-            LOG(LogLevel::Debug, "Texture Constructor \"%s\" found pos in new row at %d %d", constructor->texture.c_str(), constructor->x, constructor->y);
-            rows_x.push_back(texture->w);
-            rows_h.push_back(texture->h);
+            rows_x.push_back(constructor->texture->w);
+            rows_h.push_back(constructor->texture->h);
             return true;
         }
         // Expanding atlas, starting anew
-        int required_size = y + texture->h;
+        int required_size = y + constructor->texture->h;
         for (std::size_t row = 0; row < rows_x.size(); ++row) {
             required_size = std::max(
                 required_size,
-                rows_x[row] + texture->w
+                rows_x[row] + constructor->texture->w
             );
         }
         if (required_size <= atlas->size)
@@ -373,7 +353,6 @@ bool RenderAgent::find_atlas_pos(RenderAgentTexture* atlas, SDL_Texture* texture
 bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<std::string> texture_names, const SDL_Color& player_colour, uint8_t player_num) {
     LOG(LogLevel::Debug, "Baking Atlas \"%s\"..", atlas_name.c_str());
     const int array_size = texture_names.size();
-    std::vector<SDL_Texture*> textures = std::vector<SDL_Texture*>((size_t)array_size, nullptr);
     std::vector<TextureConstructor*> constructors = std::vector<TextureConstructor*>((size_t)array_size, nullptr);
     std::vector<bool> owned = std::vector<bool>((size_t)array_size, false);
     int atlas_size = RENDER_SETTINGS["texture_atlas_size"].get<int>();
@@ -383,27 +362,28 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
     
     // Making constructors
     for (int i = 0; i < array_size; ++i) {
-        constructors[i] = new TextureConstructor{texture_names[i], -1, -1};
+        constructors[i] = new TextureConstructor{nullptr, -1, -1};
     }
 
     // Loading Textures
     for (int i = 0; i < array_size; ++i) {
         RenderAgentTexture* tmp_texture = get_texture(texture_names[i], true);
         if (!tmp_texture) {
-            textures[i] = load_texture(texture_names[i]);
+            constructors[i]->texture = load_texture(texture_names[i], player_colour);
             owned[i] = true;
-            if (!textures[i])
+            if (!constructors[i]->texture)
                 LOG(LogLevel::Warning, "Could not load texture while baking atlas; skipping.");
         } else {
-            textures[i] = tmp_texture->texture;
+            constructors[i]->texture = tmp_texture->texture;
         }   
     }
     
     // Finding positions
     LOG(LogLevel::Debug, "Finding positions..");
     for (int i = 0; i < array_size; ++i) {
-        if (textures[i])
-            find_atlas_pos(atlas, textures[i], constructors[i]);
+        if (constructors[i]->texture)
+            if (!find_atlas_pos(atlas, constructors[i]))
+                return false;
     }
     LOG(LogLevel::Debug, "Done finding positions!");
 
@@ -412,23 +392,24 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
         std::string sprite_id = texture_names[i];
         if (player_colour.a != 0)
             sprite_id = sprite_id + "@" + std::to_string(player_num);
-        add_sprite(sprite_id, atlas_name, {constructors[i]->x, constructors[i]->y, textures[i]->w, textures[i]->h}, REGISTRY->get("textures", texture_names[i], std::filesystem::path("none")));
+        add_sprite(sprite_id, atlas_name, {constructors[i]->x, constructors[i]->y, constructors[i]->texture->w, constructors[i]->texture->h}, REGISTRY->get("textures", texture_names[i], std::filesystem::path("none")));
     }
 
     // Baking
-    atlas->texture = bake_texture(constructors, player_colour);
+    atlas->texture = bake_texture(constructors);
     if (!atlas->texture)
         return false;
 
     // Saving
     if (DEBUG["save_texture_atlases"].get<bool>()) {
         if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+            SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
             if (!SDL_SetRenderTarget(renderer, atlas->texture))
                 LOG(LogLevel::Warning, "Could not save atlas \"%s\": could not set render target: %s", atlas_name.c_str(), SDL_GetError());
             SDL_Surface* save_surface = SDL_RenderReadPixels(renderer, NULL);
             if (!save_surface)
                 LOG(LogLevel::Warning, "Could not save atlas \"%s\": could not create save surface: %s", atlas_name.c_str(), SDL_GetError());
-            if (!SDL_SetRenderTarget(renderer, nullptr))
+            if (!SDL_SetRenderTarget(renderer, old_target))
                 LOG(LogLevel::Warning, "Could not save atlas \"%s\": could not set render target: %s", atlas_name.c_str(), SDL_GetError());
             const std::filesystem::path atlas_file_path = LOCATIONS["log_dir"].get<std::filesystem::path>() / std::filesystem::path("atlas-'" + atlas_name + "'.png");
             const std::string atlas_file_path_str = atlas_file_path.u8string();
@@ -440,8 +421,8 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
 
     // Cleanup
     for (int i = 0; i < array_size; ++i) {
-        if (textures[i] && owned[i])
-            SDL_DestroyTexture(textures[i]);
+        if (constructors[i]->texture && owned[i])
+            SDL_DestroyTexture(constructors[i]->texture);
     }
 
     LOG(LogLevel::Debug, "Done!");
@@ -454,41 +435,45 @@ bool RenderAgent::add_to_atlas(const std::string& atlas_name, const std::string&
         return false;
     std::vector<TextureConstructor*> constructors{2, nullptr};
     bool owned = false;
-    constructors[0] = new TextureConstructor{atlas_name, 0, 0};
-    constructors[1] = new TextureConstructor{texture_name, -1, -1};
+    constructors[0] = new TextureConstructor{atlas->texture, 0, 0};
+    if (!constructors[0]->texture)
+        return false;
+    constructors[1] = new TextureConstructor{nullptr, -1, -1};
 
-    SDL_Texture* texture = nullptr;
     RenderAgentTexture* tmp_texture = get_texture(texture_name, true);
     if (!tmp_texture) {
-        texture = load_texture(texture_name);
+        constructors[1]->texture = load_texture(texture_name, player_colour);
         owned = true;
-        if (!texture) {
+        if (!constructors[1]->texture) {
             LOG(LogLevel::Warning, "Could not load texture while baking atlas; abording.");
-            SDL_DestroyTexture(texture);
+            SDL_DestroyTexture(constructors[1]->texture);
             return false;
         }
     } else {
-        texture = tmp_texture->texture;
+        constructors[1]->texture = tmp_texture->texture;
     }
 
-    if (texture)
-        find_atlas_pos(atlas, texture, constructors[1]);
+    if (constructors[1]->texture)
+        if (!find_atlas_pos(atlas, constructors[1]))
+            return false;
 
     std::string sprite_id = texture_name;
     if (player_colour.a != 0)
         sprite_id = sprite_id + "@" + std::to_string(player_num);
-    add_sprite(sprite_id, atlas_name, {constructors[1]->x, constructors[1]->y, texture->w, texture->h}, REGISTRY->get("textures", texture_name, std::filesystem::path("none")));
+    add_sprite(sprite_id, atlas_name, {constructors[1]->x, constructors[1]->y, constructors[1]->texture->w, constructors[1]->texture->h}, REGISTRY->get("textures", texture_name, std::filesystem::path("none")));
 
-    atlas->texture = bake_texture(constructors, player_colour);
+    SDL_Texture* old_atlas = atlas->texture;
+    atlas->texture = bake_texture(constructors);
     if (!atlas->texture)
         return false;
 
     // Saving
     if (DEBUG["save_texture_atlases"].get<bool>()) {
         if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+            SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
             SDL_SetRenderTarget(RENDERER, atlas->texture);
             SDL_Surface* save_surface = SDL_RenderReadPixels(RENDERER, NULL);
-            SDL_SetRenderTarget(RENDERER, nullptr);
+            SDL_SetRenderTarget(RENDERER, old_target);
             const std::filesystem::path atlas_file_path = LOCATIONS["log_dir"].get<std::filesystem::path>() / std::filesystem::path("atlas-'" + atlas_name + "'.png");
             const std::string atlas_file_path_str = atlas_file_path.u8string();
             LOG(LogLevel::Debug, "Saving Atlas \"%s\" to \"%s\".", atlas_name.c_str(), atlas_file_path_str.c_str());
@@ -498,7 +483,9 @@ bool RenderAgent::add_to_atlas(const std::string& atlas_name, const std::string&
     }
 
     if (owned)
-        SDL_DestroyTexture(texture);
+        SDL_DestroyTexture(constructors[1]->texture);
+    if (old_atlas)
+        SDL_DestroyTexture(old_atlas);
 
     return true;
 }

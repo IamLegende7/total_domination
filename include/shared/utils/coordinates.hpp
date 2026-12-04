@@ -45,6 +45,7 @@ struct CanvasCoords {
     ChunkCoords to_chunk_coords(float resolution = 1.0f) const;
 
     CanvasCoords operator+(CanvasCoords b) const;
+    CanvasCoords operator-(CanvasCoords b) const;
 
     bool operator==(const CanvasCoords& b) const;
 };
@@ -64,6 +65,7 @@ struct TileCoords {
     ChunkCoords to_chunk_coords() const;
 
     TileCoords operator+(TileCoords b) const;
+    TileCoords operator-(TileCoords b) const;
 
     bool operator==(const TileCoords& b) const;
 };
@@ -85,6 +87,7 @@ struct MapCoords {
     ChunkCoords to_chunk_coords() const;
 
     MapCoords operator+(MapCoords b) const;
+    MapCoords operator-(MapCoords b) const;
 
     bool operator==(const MapCoords& b) const;
 };
@@ -103,6 +106,7 @@ struct ChunkCoords { // TODO: finish implementing ChunkCoords
     MapCoords to_map_coords() const;
 
     ChunkCoords operator+(ChunkCoords b) const;
+    ChunkCoords operator-(ChunkCoords b) const;
 
     bool operator==(const ChunkCoords& b) const;
 };

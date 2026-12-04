@@ -107,6 +107,13 @@ CanvasCoords CanvasCoords::operator+(CanvasCoords b) const {
     };
 }
 
+CanvasCoords CanvasCoords::operator-(CanvasCoords b) const {
+    return {
+        x-b.x,
+        y-b.y
+    };
+}
+
 bool CanvasCoords::operator==(const CanvasCoords& b) const {
     return x == b.x && y == b.y;
 }
@@ -149,6 +156,13 @@ TileCoords TileCoords::operator+(TileCoords b) const {
     return {
         x+b.x,
         y+b.y
+    };
+}
+
+TileCoords TileCoords::operator-(TileCoords b) const {
+    return {
+        clamp(0, x-b.x),
+        clamp(0, y-b.y)
     };
 }
 
@@ -197,6 +211,15 @@ MapCoords MapCoords::operator+(MapCoords b) const {
     };
 }
 
+MapCoords MapCoords::operator-(MapCoords b) const {
+    return {
+        clamp(0, chunk_x-b.chunk_x),
+        clamp(0, chunk_y-b.chunk_y),
+        clamp(0, tile_x-b.tile_x),
+        clamp(0, tile_y-b.tile_y)
+    };
+}
+
 bool MapCoords::operator==(const MapCoords& b) const {
     return chunk_x == b.chunk_x && chunk_y == b.chunk_y
         && tile_x == b.tile_x && tile_y == b.tile_y;
@@ -240,6 +263,13 @@ ChunkCoords ChunkCoords::operator+(ChunkCoords b) const {
     return {
         chunk_x+b.chunk_x,
         chunk_y+b.chunk_y
+    };
+}
+
+ChunkCoords ChunkCoords::operator-(ChunkCoords b) const {
+    return {
+        clamp(0, chunk_x-b.chunk_x),
+        clamp(0, chunk_y-b.chunk_y)
     };
 }
 

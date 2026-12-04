@@ -293,7 +293,11 @@ namespace Widgets {
             if (dirty_view) {
                 tiles.clear();
 
-                target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, view_wh.x, view_wh.y);
+                if (target) {
+                    SDL_DestroyTexture(target);
+                    target = nullptr;
+                }
+                target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, view_wh.x, view_wh.y);
                 SDL_SetTextureScaleMode(target, SDL_SCALEMODE_NEAREST);
 
                 // TODO: load this using TileCoords from TILE_SELECTION
@@ -313,6 +317,8 @@ namespace Widgets {
             }
             SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
             SDL_SetRenderTarget(renderer, target);
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+            SDL_RenderClear(renderer);
 
             WindowCoords tile_coords;
             RenderAgentSprite* top_sprite;
@@ -379,7 +385,7 @@ namespace Widgets {
 
                             src_frect = {
                                 (float)(bottom_sprite->rect.x+(bottom_sprite->animations[animation][frame]*bottom_sprite->rect.w)),
-                                (float)(bottom_sprite->rect.y+(animation*bottom_sprite->rect.h)),
+                                (float)(bottom_sprite->rect.y+(animation                                  *bottom_sprite->rect.h)),
                                 (float)bottom_sprite->rect.w,
                                 (float)bottom_sprite->rect.h
                             };
@@ -404,7 +410,7 @@ namespace Widgets {
 
                         src_frect = {
                             (float)(top_sprite->rect.x+(top_sprite->animations[animation][frame]*top_sprite->rect.w)),
-                            (float)(top_sprite->rect.y+(animation*top_sprite->rect.h)),
+                            (float)(top_sprite->rect.y+(animation                               *top_sprite->rect.h)),
                             (float)top_sprite->rect.w,
                             (float)top_sprite->rect.h
                         };
@@ -435,6 +441,27 @@ namespace Widgets {
                         if (!SDL_RenderTexture(renderer, selected_tile_sprite->texture->texture, &src_frect, &dst_frect))
                             LOG(LogLevel::Warning, "MapView [%s]: Could not render selected tile indicator at (%.0f, %.0f): %s", id.c_str(), dst_frect.x, dst_frect.y, SDL_GetError());
                     }
+                    if (selected_tile_sprite && (selected_tile->height == tile->height) && ((TILE_SELECTION == tile->coords-TileCoords{1, 0}) || (TILE_SELECTION == tile->coords-TileCoords{0, 1})) && !(TILE_SELECTION == tile->coords)) {
+                        Uint32 src_y = (TILE_SELECTION == tile->coords-TileCoords{1, 0})
+                            ? selected_tile_sprite->rect.y+selected_tile_sprite->rect.h
+                            : selected_tile_sprite->rect.y+(2*selected_tile_sprite->rect.h);
+                        src_frect = {
+                            (float)selected_tile_sprite->rect.x,
+                            (float)src_y,
+                            (float)selected_tile_sprite->rect.w,
+                            (float)selected_tile_sprite->rect.h
+                        };
+                        dst_frect = {
+                            (float)(tile_coords.x),
+                            (float)(tile_coords.y-(texy*(tile->height-1))),
+                            (float)(selected_tile_sprite->rect.w),
+                            (float)(selected_tile_sprite->rect.h)
+                        };
+
+                        if (!SDL_RenderTexture(renderer, selected_tile_sprite->texture->texture, &src_frect, &dst_frect))
+                            LOG(LogLevel::Warning, "MapView [%s]: Could not render selected tile indicator frame at (%.0f, %.0f): %s", id.c_str(), dst_frect.x, dst_frect.y, SDL_GetError());
+                    }
+                        
                     if (tile->actors.size() != 0) {
                         for (const ActorInstance* actor : tile->actors) {
                             if (actor->parent->sprite >= actor_sprites.size()) {
@@ -457,44 +484,32 @@ namespace Widgets {
                             }
 
                             actor_sprite = actor_sprites[actor->parent->sprite];
-                            src_frect = {
-                                (float)actor_sprite->rect.x,
-                                (float)actor_sprite->rect.y,
-                                (float)actor_sprite->rect.w,
-                                (float)actor_sprite->rect.h
-                            };
-                            dst_frect = {
-                                (float)(tile_coords.x),
-                                (float)(tile_coords.y-(texy*tile->height)),
-                                (float)(actor_sprite->rect.w),
-                                (float)(actor_sprite->rect.h)
-                            };
+                            if (actor_sprite) {
+                                animation  = _range_from_hash(_mix32(coords_hash ^ 0x68BC21EBU), actor_sprite->animations.size());
+                                offset = 0;
+                                frame = CURRENT_ANIMATION_FRAME + offset;
+                                if (frame >= animation_frames_count)
+                                    frame -= animation_frames_count;
 
-                            if (!SDL_RenderTexture(renderer, actor_sprite->texture->texture, &src_frect, &dst_frect))
-                                LOG(LogLevel::Warning, "MapView [%s]: Could not render actor \"%s\" at (%.0f, %.0f): %s", actor->parent->id.c_str(), id.c_str(), dst_frect.x, dst_frect.y, SDL_GetError());
+                                src_frect = {
+                                    (float)(actor_sprite->rect.x+(actor_sprite->animations[animation][frame]*actor_sprite->rect.w)),
+                                    (float)(actor_sprite->rect.y+(animation                                 *actor_sprite->rect.h)),
+                                    (float)actor_sprite->rect.w,
+                                    (float)actor_sprite->rect.h
+                                };
+                                dst_frect = {
+                                    (float)(tile_coords.x),
+                                    (float)(tile_coords.y-(texy*tile->height)),
+                                    (float)(actor_sprite->rect.w),
+                                    (float)(actor_sprite->rect.h)
+                                };
+
+                                if (!SDL_RenderTexture(renderer, actor_sprite->texture->texture, &src_frect, &dst_frect))
+                                    LOG(LogLevel::Warning, "MapView [%s]: Could not render actor \"%s\" at (%.0f, %.0f): %s", actor->parent->id.c_str(), id.c_str(), dst_frect.x, dst_frect.y, SDL_GetError());
+                            }
                         }
                     }
                 }
-            }
-
-            // FIXME: renders over other tiles, including mountains
-            if (selected_tile_sprite) {
-                tile_coords = TILE_SELECTION.to_window_coords() - view_xy;
-                src_frect = {
-                    (float)(selected_tile_sprite->rect.x),
-                    (float)(selected_tile_sprite->rect.y+selected_tile_sprite->rect.h),
-                    (float)(selected_tile_sprite->rect.w),
-                    (float)(selected_tile_sprite->rect.h)
-                };
-                dst_frect = {
-                    (float)(tile_coords.x),
-                    (float)(tile_coords.y-(texy*(selected_tile->height-1))),
-                    (float)(selected_tile_sprite->rect.w),
-                    (float)(selected_tile_sprite->rect.h)
-                };
-
-                if (!SDL_RenderTexture(renderer, selected_tile_sprite->texture->texture, &src_frect, &dst_frect))
-                    LOG(LogLevel::Warning, "MapView [%s]: Could not render selected tile indicator at (%.0f, %.0f): %s", id.c_str(), dst_frect.x, dst_frect.y, SDL_GetError());
             }
 
             SDL_SetRenderTarget(renderer, old_target);

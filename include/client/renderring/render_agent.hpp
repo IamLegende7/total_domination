@@ -15,7 +15,7 @@
 #include "renderring/widgets.hpp"
 
 struct TextureConstructor {
-    std::string texture; // file path or texture id
+    SDL_Texture* texture;
     int x, y;
 };
 
@@ -55,13 +55,13 @@ class RenderAgent {
         RenderAgentTexture* get_texture(const std::string& id, bool suppress_logs = false);
         void drop_texture(const std::string& id);
         bool add_texture(const std::string& id, const std::string& texture_path);
-        SDL_Texture* bake_texture(std::vector<TextureConstructor*> constructors, const SDL_Color& player_colour={0,0,0,0});
+        SDL_Texture* bake_texture(std::vector<TextureConstructor*> constructors);
         void list_textures(); // For debugging
         bool check_texture_ptr(RenderAgentTexture* ptr); // For debugging
         
         // Atlas
         std::filesystem::path get_png_path(const std::string& name);
-        bool find_atlas_pos(RenderAgentTexture* atlas, SDL_Texture* texture, TextureConstructor* constructor);
+        bool find_atlas_pos(RenderAgentTexture* atlas, TextureConstructor* constructor);
         bool bake_atlas(const std::string& atlas_name, const std::vector<std::string> texture_names, const SDL_Color& player_colour={0,0,0,0}, uint8_t player_num=0);
         bool add_to_atlas(const std::string& atlas_name, const std::string& texture_name, const SDL_Color& player_colour={0,0,0,0}, uint8_t player_num=0);
 
