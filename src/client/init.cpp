@@ -46,7 +46,7 @@ bool load_settings() {
     return true;
 }
 
-SDL_AppResult init(void** appState, int argc, char** argv) {
+SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     // Configure windows to allow for ansi colours to be displayed
     #ifdef WIN32
         HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -80,6 +80,7 @@ SDL_AppResult init(void** appState, int argc, char** argv) {
     } else {
         LOG(LogLevel::Info, "SDL initialized successfully.");
     }
+    LOG(LogLevel::Info, "SDL video driver: %s", SDL_GetCurrentVideoDriver());
 
     if (!NET_Init()) {
         LOG(LogLevel::Critical, "SDL_net could not initialize: %s", SDL_GetError());
@@ -301,7 +302,7 @@ std::filesystem::path crash_handler() {
     return new_file_path;
 }
 
-void quit(void *appstate, SDL_AppResult result) {
+void quit(void* /*appstate*/, SDL_AppResult result) {
     if (result == SDL_APP_FAILURE) {
         std::filesystem::path crash_log_file = crash_handler();
         const std::string crash_log_file_str = crash_log_file.u8string();

@@ -58,6 +58,9 @@ inline void init_locations_settings(const std::filesystem::path& config_file) {
     LOCATIONS["mod_dir"] =              Setting(replace_locations(load_setting<std::filesystem::path>(config_file, "Mods", "mod_dir")));
     // Actors //
     LOCATIONS["actor_dir"] =            Setting(replace_locations(load_setting<std::filesystem::path>(config_file, "Actors", "actor_dir")));
+    // Cards //
+    LOCATIONS["deck_dir"] =             Setting(replace_locations(load_setting<std::filesystem::path>(config_file, "Cards", "deck_dir")));
+    LOCATIONS["card_constructor"] =     Setting(replace_locations(load_setting<std::filesystem::path>(config_file, "Cards", "card_constructor")));
 }
 
 #endif

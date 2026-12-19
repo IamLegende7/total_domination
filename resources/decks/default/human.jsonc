@@ -1,0 +1,11 @@
+{
+    "name": "Human",
+    "description": "The default Deck for playing as humans",
+    "author": "Legende_7",
+    "creation_date": "2026-12-06",
+    "version": 0,
+    "faction": "td:human",
+    "cards": {
+        "td:industrial_lumberjack": 60
+    }
+}

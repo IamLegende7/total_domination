@@ -14,12 +14,11 @@ TODO: own SDL_Scancode <-> string mapping (SDL3s is inconsistent across platform
 TODO: logger log level setting
 TODO: actors in map files should allow for extra arguments like hp, max hp, etc be set to non-default values optionaly
 Widgets:
-    TODO: Add absolute size & coordinate values to Widgets
     TODO: "Texture" Widget
     TODO: "HorizontalLayout" & "VerticalLayout" Widgets
     TODO: Build the input system into the Widgets
 CMake:
-    TODO: re-add windows support to CMakeLists.text
+    TODO: re-add windows support to CMakeLists.txt
     TODO: add android support
 Mods:
     TODO: switch from python to lua mods (-> sol3)
@@ -28,5 +27,4 @@ Mods:
 Bugs:
     FIXME: Resizing the window causes ugly artifacts (while resizing)
     FIXME: CRT shader on windows just shows black window
-    FIXME: libspirv-cross-c-shared.so.0 & libdxcompiler.so are not linked relative to the file pos
     FIXME: palaces are not saved to iff correctly

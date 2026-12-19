@@ -1,6 +1,6 @@
 {
     "name": "Palace",
-    "type": "td:special_building",
+    "type": "td:special",
     "hp": 1,
     "movement_speed": 0,
     "attack_value": 0,

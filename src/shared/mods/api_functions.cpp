@@ -187,8 +187,8 @@ void ModServerFunctions::spawn_actor(rapidjson::Value& args, rapidjson::Document
     } else {
         const std::string actor_id = args[0].GetString();
         const int player_num = args[1].GetInt();
-        const int col = args[2].GetInt();
-        const int row = args[3].GetInt();
+        const Uint32 col = args[2].GetUint();
+        const Uint32 row = args[3].GetUint();
 
         bool spawn_status;
         if (player_num >= PLAYER_COUNT) {

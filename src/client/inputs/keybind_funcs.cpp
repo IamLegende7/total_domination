@@ -29,6 +29,7 @@ bool update_selected_tile() {
         return false;
     }
     WindowCoords window_coords = selected_tile->coords.to_window_coords();
+    window_coords.y -= texy*(selected_tile->height-1);
     MAIN_RENDER_AGENT->bezier("td:animation:camera", Animations::Bezier(&CAMERA.x, &CAMERA.y, window_coords.x, window_coords.y,
         SETTINGS["camera_bezier_p1"].get<float>(), SETTINGS["camera_bezier_p2"].get<float>(), SETTINGS["camera_speed"].get<int>()));
     return true;
@@ -40,8 +41,7 @@ namespace TDKeybind {
     void tile_selection_up() {
         if (TILE_SELECTION.y > 0) {
             TILE_SELECTION.y--;
-            bool update_status = update_selected_tile();
-            MAIN_RENDER_AGENT->set_dirty(update_status);
+            update_selected_tile();
         }
     }
     void tile_selection_down() {
@@ -49,15 +49,13 @@ namespace TDKeybind {
         if (tile)
             if (tile->base_index != 0 || tile->top_index != 0) {
                 TILE_SELECTION.y++;
-                bool update_status = update_selected_tile();
-                MAIN_RENDER_AGENT->set_dirty(update_status);
+                update_selected_tile();
             }
     }
     void tile_selection_left() {
         if (TILE_SELECTION.x > 0) {
             TILE_SELECTION.x--;
-            bool update_status = update_selected_tile();
-            MAIN_RENDER_AGENT->set_dirty(update_status);
+            update_selected_tile();
         }
     }
     void tile_selection_right() {
@@ -65,8 +63,7 @@ namespace TDKeybind {
         if (tile)
             if (tile->base_index != 0 || tile->top_index != 0) {
                 TILE_SELECTION.x++;
-                bool update_status = update_selected_tile();
-                MAIN_RENDER_AGENT->set_dirty(update_status);
+                update_selected_tile();
             }
     }
 

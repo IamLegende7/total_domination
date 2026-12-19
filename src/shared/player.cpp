@@ -1,15 +1,21 @@
+#include <SDL3/SDL_stdinc.h>
 #include <string>
+#include <numeric>
+#include <algorithm>
 
 #include "player.hpp"
 #include "actors.hpp"
 #include "registry.hpp"
+#include "map.hpp"
 
 #include "utils/logger.hpp"
+#include "utils/json.hpp"
 
-Player::Player(Map* map, Uint8 number, const std::string& name, const std::string& faction, const SDL_Color& colour) {
-    this->number = number;
+Player::Player(Map* map, const std::string& name, const SDL_Color& colour) {
+    this->number = static_cast<Uint8>(map->players.size());
     this->name = name;
-    this->faction = faction;
+    this->faction = "td:human";
+    //this->faction = "td:none";
     this->colour = colour;
     actor_handler = new ActorHandler(this, map);
     for (auto& [key, value] : REGISTRY->get_category("resources")) {

@@ -1,10 +1,14 @@
 {
     "name": "Industrial Lumberjack",
     "type": "td:economy_building",
+    "faction": "td:human",
     "hp": 100,
     "movement_speed": 0,
     "attack_value": 0,
     "defence_value": 10,
+    "cost": {
+        "td:wood": 2
+    },
     "code": {
         "round": [
             {

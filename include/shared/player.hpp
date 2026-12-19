@@ -19,7 +19,7 @@ class Player {
         bool is_comp = false;
         ActorHandler* actor_handler = nullptr;
 
-        Player(Map* map, Uint8 number, const std::string& name, const std::string& faction, const SDL_Color& colour = {255, 0, 0, 255});
+        Player(Map* map, const std::string& name, const SDL_Color& colour = {255, 0, 0, 255});
         ~Player();
 
         int* get_resource(const std::string& resource_id, bool suppress_logs=false);

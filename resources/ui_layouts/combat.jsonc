@@ -16,20 +16,28 @@
         //        }
         //    ]
         },
+        /*{
+            "id": "widget:combat:hand",
+            "type": "HandView",
+            "anchor": "top_left",
+            "x": 0.70,
+            "y": 0.70,
+            "children": []
+        },*/
         {
             "id": "widget:combat:fps_view",
             "type": "Text",
             "anchor": "top_left",
-            "x": 0.02,
-            "y": 0.02,
+            "x": 5.0,
+            "y": 0.0,
             "children": []
         },
         {
             "id": "widget:combat:tps_view",
             "type": "Text",
             "anchor": "top_left",
-            "x": 0.02,
-            "y": 0.08,
+            "x": 5.0,
+            "y": 30.0,
             "children": []
         }
     ]

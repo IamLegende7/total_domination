@@ -26,10 +26,8 @@
 
 RenderAgent::RenderAgent(SDL_Renderer* renderer) {
     this->renderer = renderer;
-    for (int i = 0; i < animation_frames_count; ++i) {
-        target[i] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
-    }
     if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+        target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
         text_engine = TTF_CreateRendererTextEngine(renderer);
     }
     root_widget->agent = this;
@@ -51,43 +49,30 @@ RenderAgent::~RenderAgent() {
 
 
 bool RenderAgent::render(bool clear_renderer, SDL_Color clear_colour) {
-    if (dirty[CURRENT_ANIMATION_FRAME]) {
-        if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
-            // Set target //
-            if (
-                !target[CURRENT_ANIMATION_FRAME]
-                || (target[CURRENT_ANIMATION_FRAME]->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>())) // TODO: remove division
-                || (target[CURRENT_ANIMATION_FRAME]->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()))
-            ) {
-                target[CURRENT_ANIMATION_FRAME] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
-            }
-            SDL_SetRenderTarget(renderer, target[CURRENT_ANIMATION_FRAME]);
-
-            if (clear_renderer) {
-                SDL_SetRenderDrawColor(renderer, clear_colour.r, clear_colour.g, clear_colour.b, clear_colour.a);
-                SDL_RenderClear(renderer);
-            }
-
-            root_widget->render(renderer, 0, 0, target[CURRENT_ANIMATION_FRAME]->w, target[CURRENT_ANIMATION_FRAME]->h);
-        }
-        
-        dirty[CURRENT_ANIMATION_FRAME] = false;
-    }
-
     if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
-        SDL_SetTextureScaleMode(target[CURRENT_ANIMATION_FRAME], SDL_SCALEMODE_NEAREST);
+        if (
+            !target ||
+            (target->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>())) ||  // TODO: remove division
+            (target->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()))
+        ) {
+            target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
+            SDL_SetTextureScaleMode(target, SDL_SCALEMODE_NEAREST);
+        }
+
+        SDL_SetRenderTarget(renderer, target);
+        if (clear_renderer) {
+            SDL_SetRenderDrawColor(renderer, clear_colour.r, clear_colour.g, clear_colour.b, clear_colour.a);
+            SDL_RenderClear(renderer);
+        }
+        root_widget->render(renderer, 0, 0, target->w, target->h);
+
         SDL_SetRenderTarget(renderer, NULL);
         RenderState* current_state = &RENDER_STATES[CURRENT_RENDER_STATE];
         SDL_SetGPURenderState(renderer, current_state->state);
-        SDL_RenderTexture(renderer, target[CURRENT_ANIMATION_FRAME], NULL, NULL);
+        SDL_RenderTexture(renderer, target, NULL, NULL);
         SDL_SetGPURenderState(renderer, NULL);
     }
-
     return true;
-}
-
-void RenderAgent::set_dirty(bool value) {
-    for (bool &frame : dirty) frame = value;
 }
 
 SDL_Renderer* RenderAgent::get_renderer() {
@@ -609,6 +594,7 @@ Widgets::Widget* RenderAgent::get_widget(const std::string& id, bool suppress_lo
 
 
 void RenderAgent::bezier(const std::string& id, Animations::Bezier&& animation) {
+    active_animations.erase(id);
     active_animations.insert_or_assign(id, std::move(animation));
 }
 

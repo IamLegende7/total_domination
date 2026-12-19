@@ -26,13 +26,14 @@ namespace Animations {
                 } else {
                     float t = static_cast<float>(passed_steps) / duration;
                     float progress = 3*std::pow(1-t, 2)*t*p1 + 3*(1-t)*std::pow(t, 2)*p2 + std::pow(t, 3);
-                    *x = initial_x + (end_x - initial_x)*progress;
-                    *y = initial_y + (end_y - initial_y)*progress;
+                    //LOG(LogLevel::Debug, "Progress: %.2f", progress);
+                    *x = static_cast<Sint32>(initial_x + (static_cast<float>(end_x) - initial_x)*progress);
+                    *y = static_cast<Sint32>(initial_y + (static_cast<float>(end_y) - initial_y)*progress);
                 }
             };
 
             bool is_done() {
-                return (passed_steps == duration);
+                return (passed_steps >= duration);
             };
     };
 }

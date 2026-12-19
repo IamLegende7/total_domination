@@ -110,6 +110,7 @@ namespace Widgets {
             std::vector<RenderAgentSprite*> actor_sprites = std::vector<RenderAgentSprite*>(1, nullptr);
             std::string atlas_name;
             bool dirty_view = true;
+            Uint8 zoom;
             float inverse_zoom = 0.0f;
 
             MapView(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio);

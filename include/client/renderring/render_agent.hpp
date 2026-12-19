@@ -23,8 +23,7 @@ struct TextureConstructor {
 class RenderAgent {
     private:
         SDL_Renderer* renderer;
-        SDL_Texture* target[animation_frames_count] = {nullptr};
-        bool dirty[animation_frames_count] = {true};
+        SDL_Texture* target = nullptr;
 
         std::unordered_map<std::string, RenderAgentTexture> agent_textures;
         std::unordered_map<std::string, RenderAgentSprite> agent_sprites;
@@ -46,7 +45,6 @@ class RenderAgent {
         RenderAgent& operator=(RenderAgent&&) = delete;
         
         bool render(bool clear_renderer=true, SDL_Color clear_colour={26, 26, 26, 255});
-        void set_dirty(bool value = true);
         SDL_Renderer* get_renderer();
 
         // Textures

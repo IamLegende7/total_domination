@@ -134,10 +134,13 @@ namespace Widgets {
     bool Bubbles::render(SDL_Renderer* renderer, int x, int y, int width, int height) {
         //LOG(LogLevel::Debug, "Renderring Widgets::Bubbles [\"%s\"] at (%d, %d) and %dx%d", id.c_str(), x, y, width, height);
         Uint32 child_x, child_y;
+        Uint32 child_w, child_h;
         for (auto& child : children) {
-            child_x = std::ceil(width*child->x_ratio);
-            child_y = std::ceil(height*child->y_ratio);
-            child->render(renderer, x+child_x, y+child_y, std::ceil(width*child->width_ratio)-child_x, std::ceil(height*child->height_ratio)-child_y);
+            child_x = static_cast<Uint32>(std::ceil((child->x_ratio <= 1.0f) ? width*child->x_ratio  : child->x_ratio));
+            child_y = static_cast<Uint32>(std::ceil((child->y_ratio <= 1.0f) ? height*child->y_ratio : child->y_ratio));
+            child_w = static_cast<Uint32>((child->width_ratio  <= 1.0f) ? std::ceil(width*child->width_ratio)-child_x   : std::ceil(child->width_ratio));
+            child_h = static_cast<Uint32>((child->height_ratio <= 1.0f) ? std::ceil(height*child->height_ratio)-child_y : std::ceil(child->height_ratio));
+            child->render(renderer, x+child_x, y+child_y, child_w, child_h);
         }
         return true;
     }
@@ -279,28 +282,27 @@ namespace Widgets {
             };
             const WindowCoords view_xy{
                 static_cast<Sint32>(CAMERA.x-camera_offset.x+texx),
-                static_cast<Sint32>(CAMERA.y-camera_offset.y+texy - texy*(selected_tile->height-1))
+                static_cast<Sint32>(CAMERA.y-camera_offset.y+texy)
             };
-            if (view_xy.x != old_view_xy.x || view_xy.y != old_view_xy.y) {
-                old_view_xy = view_xy;
-                dirty();
-            }
-            if (view_wh.x != old_view_wh.x || view_wh.y != old_view_wh.y) {
-                old_view_wh = view_wh;
+            if (view_xy.x != old_view_xy.x || view_xy.y != old_view_xy.y ||
+                view_wh.x != old_view_wh.x || view_wh.y != old_view_wh.y
+            ) {
                 dirty();
             }
 
             if (dirty_view) {
                 tiles.clear();
 
-                if (target) {
-                    SDL_DestroyTexture(target);
-                    target = nullptr;
+                if (view_wh.x != old_view_wh.x || view_wh.y != old_view_wh.y) {
+                    LOG(LogLevel::Debug, "Rebuilding map render target..");
+                    if (target) {
+                        SDL_DestroyTexture(target);
+                        target = nullptr;
+                    }
+                    target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, view_wh.x, view_wh.y);
+                    SDL_SetTextureScaleMode(target, SDL_SCALEMODE_NEAREST);
                 }
-                target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, view_wh.x, view_wh.y);
-                SDL_SetTextureScaleMode(target, SDL_SCALEMODE_NEAREST);
 
-                // TODO: load this using TileCoords from TILE_SELECTION
                 const MapCoords upper_bounds = view_xy.to_map_coords();
                 const MapCoords lower_bounds = (view_xy + view_wh).to_map_coords();
                 MapChunk* chunk;
@@ -314,6 +316,9 @@ namespace Widgets {
                         }
                     }
                 }
+                old_view_xy = view_xy;
+                old_view_wh = view_wh;
+                dirty_view = false;
             }
             SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
             SDL_SetRenderTarget(renderer, target);
@@ -541,12 +546,9 @@ namespace Widgets {
         tile_textures.push_back("td:tile_missing");
         tile_textures.push_back("td:top_missing");
         tile_textures.push_back("td:missing");
+        tile_textures.push_back("td:selected_tile");
         if (!agent->bake_atlas(atlas_name, tile_textures)) {
             LOG(LogLevel::Error, "Could not bake map atlas \"%s\"", atlas_name.c_str());
-            return false;
-        }
-        if (!agent->add_to_atlas(atlas_name, "td:selected_tile")) {
-            LOG(LogLevel::Error, "Could not add selected_tile to atlas \"%s\"", atlas_name.c_str());
             return false;
         }
         selected_tile_sprite = agent->get_sprite("td:selected_tile");

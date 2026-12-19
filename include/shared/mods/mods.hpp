@@ -4,6 +4,7 @@
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_iostream.h>
 #include "rapidjson/rapidjson.h"
+#include "rapidjson/document.h"
 #include <string>
 #include <unordered_map>
 #include <functional>

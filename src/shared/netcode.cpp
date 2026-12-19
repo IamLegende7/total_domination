@@ -41,6 +41,6 @@ Server::Server(Uint16 port) {
 
 
 
-bool Server::send_message(Uint8 client_num, std::string message) {
+bool Server::send_message(Uint8 /*client_num*/, std::string /*message*/) {
     return true;
 };

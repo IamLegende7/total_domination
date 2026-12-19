@@ -29,7 +29,7 @@
 #include "settings/render.hpp"
 
 
-SDL_AppResult SDL_AppIterate(void* appState) {
+SDL_AppResult SDL_AppIterate(void* /*appState*/) {
     static Uint32 last_time = SDL_GetTicks();
     static int ms_per_tick = 1000 / SETTINGS["tick_rate"].get<int>();
     static int ms_per_frame = 1000 / SETTINGS["max_frame_rate"].get<int>();
@@ -64,7 +64,6 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                 Widgets::Text* tps_text = dynamic_cast<Widgets::Text*>(MAIN_RENDER_AGENT->get_widget("widget:combat:tps_view"));
                 if (tps_text != nullptr)
                     tps_text->update_text("TPS: "+std::to_string((int)(std::round(ACTUAL_TICK_RATE-0.5))));
-                MAIN_RENDER_AGENT->set_dirty();
             }
         }
         tick_count = 0;
@@ -81,7 +80,6 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                 Widgets::Text* fps_text = dynamic_cast<Widgets::Text*>(MAIN_RENDER_AGENT->get_widget("widget:combat:fps_view"));
                 if (fps_text != nullptr)
                     fps_text->update_text("FPS: "+std::to_string((int)(std::round(ACTUAL_FRAME_RATE-0.5))));
-                MAIN_RENDER_AGENT->set_dirty();
             }
         }
         frame_count = 0;
@@ -108,8 +106,8 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                 MAIN_MAP = new Map(DEBUG["force_load_map"].get<std::filesystem::path>());
                 static_cast<Widgets::MapView*>(MAIN_RENDER_AGENT->get_widget("widget:combat:map_view"))->set_map(MAIN_MAP);
 
-                MAIN_MAP->players.push_back(std::make_unique<Player>(MAIN_MAP, 0, "Developer",                   "td:human", SDL_Color{0, 255, 255, 255}));
-                MAIN_MAP->players.push_back(std::make_unique<Player>(MAIN_MAP, 1, "Computer "+std::to_string(1), "td:human", SDL_Color{255, 0, 0,   255}));
+                MAIN_MAP->players.push_back(std::make_unique<Player>(MAIN_MAP, "Developer",                   SDL_Color{0, 255, 255, 255}));
+                MAIN_MAP->players.push_back(std::make_unique<Player>(MAIN_MAP, "Computer "+std::to_string(1), SDL_Color{255, 0, 0,   255}));
                 CURRENT_PLAYER = 0;
                 THIS_PLAYER = 0;
                 
@@ -159,6 +157,7 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                         return SDL_APP_FAILURE;
                     }
                     WindowCoords window_coords = selected_tile->coords.to_window_coords();
+                    window_coords.y -= texy*(selected_tile->height-1);
                     CAMERA.x = window_coords.x;
                     CAMERA.y = window_coords.y;
                 }
@@ -166,7 +165,6 @@ SDL_AppResult SDL_AppIterate(void* appState) {
                 ROUND = 0;
                 last_round = 0;
 
-                MAIN_RENDER_AGENT->set_dirty();
                 MODE = 1;
 
                 if (!std::filesystem::exists(replace_locations(DEBUG["force_load_map"].get<std::filesystem::path>().parent_path() / std::filesystem::path(DEBUG["force_load_map"].get<std::filesystem::path>().stem().u8string()+".iff"))))
@@ -187,13 +185,11 @@ SDL_AppResult SDL_AppIterate(void* appState) {
         if (TICKS >= 20) TICKS = 0;
     }
 
-    bool new_animation_frame = false;
     while (accumulator_animation_frame >= ms_per_animation_frame) {
         CURRENT_ANIMATION_FRAME += 1;
         if (CURRENT_ANIMATION_FRAME >= animation_frames_count)
             CURRENT_ANIMATION_FRAME -= animation_frames_count;
         if (DEBUG["all_debug_logs"].get<bool>()) LOG(LogLevel::Debug, "Current animation frame = %d", CURRENT_ANIMATION_FRAME);
-        new_animation_frame = true;
         accumulator_animation_frame -= ms_per_animation_frame;
     }
 
@@ -216,7 +212,7 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 }
 
 
-SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
+SDL_AppResult SDL_AppEvent(void* /*appState*/, SDL_Event* event) {
     if (event->type == SDL_EVENT_QUIT) {
         return SDL_APP_SUCCESS;
     }
@@ -237,7 +233,6 @@ SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
                 CURRENT_RENDER_STATE = 0;
             }
         }
-        MAIN_RENDER_AGENT->set_dirty();
     }
     INPUTS->update(event);
 
@@ -253,4 +248,3 @@ SDL_AppResult SDL_AppInit(void** appState, int argc, char** argv) {
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     quit(appstate, result);
 }
-
