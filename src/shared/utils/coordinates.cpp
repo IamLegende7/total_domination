@@ -9,29 +9,27 @@
 #include "map.hpp"
 
 static Sint32 to_sint32(float value) {
-    return static_cast<Sint32>(std::clamp(
-        value,
-        static_cast<float>(std::numeric_limits<Sint32>::min()),
-        static_cast<float>(std::numeric_limits<Sint32>::max())
-    ));
+    if (static_cast<double>(value) >= static_cast<double>(std::numeric_limits<Sint32>::max()))
+        return std::numeric_limits<Sint32>::max();
+    if (static_cast<double>(value) <= static_cast<double>(std::numeric_limits<Sint32>::min()))
+        return std::numeric_limits<Sint32>::min();
+
+    return static_cast<Sint32>(value);
 }
 
 static Uint32 to_uint32(float value) {
-    return static_cast<Uint32>(std::clamp(
-        value,
-        0.0f,
-        static_cast<float>(std::numeric_limits<Uint32>::max())
-    ));
-}
+    if (static_cast<double>(value) >= static_cast<double>(std::numeric_limits<Uint32>::max()))
+        return std::numeric_limits<Uint32>::max();
+    if (value <= 0.0f)
+        return 0;
 
-/*static Sint32 clamp(Sint32 min, Sint32 value, Sint32 max) {
-    return std::max(min, std::min(value, max));
-}*/
+    return static_cast<Uint32>(value);
+}
 
 CanvasCoords WindowCoords::to_canvas_coords(float resolution) const {
     return {
-        to_sint32(std::ceil(x*resolution)),
-        to_sint32(std::ceil(y*resolution))
+        to_sint32(x*resolution),
+        to_sint32(y*resolution)
     };
 }
 
@@ -82,8 +80,8 @@ bool WindowCoords::operator==(const WindowCoords& b) const {
 
 WindowCoords CanvasCoords::to_window_coords(float resolution) const {
     return {
-        to_sint32(std::ceil(x/resolution)),
-        to_sint32(std::ceil(y/resolution))
+        to_sint32(x/resolution),
+        to_sint32(y/resolution)
     };
 }
 
@@ -135,16 +133,16 @@ bool CanvasCoords::operator==(const CanvasCoords& b) const {
 
 WindowCoords TileCoords::to_window_coords() const {
     return {
-        to_sint32(std::ceil(static_cast<float>(texx)*(static_cast<float>(x)-y))),
-        to_sint32(std::ceil(static_cast<float>(texy)*(static_cast<float>(x)+y)))
+        to_sint32(static_cast<float>(texx)*(static_cast<float>(x)-y)),
+        to_sint32(static_cast<float>(texy)*(static_cast<float>(x)+y))
     };
 }
 
 CanvasCoords TileCoords::to_canvas_coords(float resolution) const {
     WindowCoords window_coords = to_window_coords();
     return {
-        to_sint32(std::ceil(window_coords.x*resolution)),
-        to_sint32(std::ceil(window_coords.y*resolution))
+        to_sint32(window_coords.x*resolution),
+        to_sint32(window_coords.y*resolution)
     };
 }
 
@@ -196,8 +194,8 @@ WindowCoords MapCoords::to_window_coords() const {
 CanvasCoords MapCoords::to_canvas_coords(float resolution) const {
     WindowCoords window_coords = to_window_coords();
     return {
-        to_sint32(std::ceil(window_coords.x*resolution)),
-        to_sint32(std::ceil(window_coords.y*resolution))
+        to_sint32(window_coords.x*resolution),
+        to_sint32(window_coords.y*resolution)
     };
 }
 
@@ -251,8 +249,8 @@ WindowCoords ChunkCoords::to_window_coords() const {
 CanvasCoords ChunkCoords::to_canvas_coords(float resolution) const {
     WindowCoords window_coords = to_window_coords();
     return {
-        to_sint32(std::ceil(window_coords.x*resolution)),
-        to_sint32(std::ceil(window_coords.y*resolution))
+        to_sint32(window_coords.x*resolution),
+        to_sint32(window_coords.y*resolution)
     };
 }
 

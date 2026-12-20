@@ -1,12 +1,10 @@
 cmake_minimum_required(VERSION 4.0)
-project(Total_Domination)
-
 
 option(PROFILING                         "Enable gprof profiling"                                                           OFF)
 set(   OS "linux-gnu"       CACHE STRING "OS to compile for (from GNU/Linux). ['linux-gnu', 'linux-android', 'windows']"       )
 set(   ANDROID_VERSION "17" CACHE STRING "Android version to use. Default: '17'"                                               )
 option(DEDICATED_SERVER                  "Compile the dedicated server aswell. You will need it for singleplayer."          ON )
-option(RELEASE                           "Compile without debugging option."                                                OFF)
+option(RELEASE                           "Compile without debugging options."                                               OFF)
 option(DOWNLOAD                          "Download submodules"                                                              ON )
 option(STANDALONE                        "Compile dependencies like SDL3 and ship with them"                                ON )
 option(OFFLINE_SHADERS                   "Compile shaders after compiling TD, allowing for the use of offline shaders"      OFF)
@@ -16,6 +14,17 @@ string(COMPARE EQUAL "${OS}" "linux-gnu"     USING_LINUX  )
 string(COMPARE EQUAL "${OS}" "linux-android" USING_ANDROID)
 string(COMPARE EQUAL "${OS}" "windows"       USING_WINDOWS)
 
+if(USING_WINDOWS)
+    if(NOT CMAKE_TOOLCHAIN_FILE)
+        set(CMAKE_TOOLCHAIN_FILE
+            "${CMAKE_CURRENT_SOURCE_DIR}/toolchain-mingw64.cmake"
+            CACHE FILEPATH "Cross-compilation toolchain"
+        )
+    endif()
+endif()
+
+
+project(Total_Domination)
 
 set(CMAKE_CXX_STANDARD 17)
 if(NOT RELEASE)
@@ -23,6 +32,13 @@ if(NOT RELEASE)
 endif()
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
+
+if(USING_LINUX)
+    set(CMAKE_BUILD_RPATH "$ORIGIN/lib")
+    set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
+    set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+endif()
 
 if(DOWNLOAD)
     if(STANDALONE)
@@ -49,13 +65,6 @@ file(MAKE_DIRECTORY "${ROOT_DIR}/bin")
 file(MAKE_DIRECTORY "${ROOT_DIR}/bin/lib")
 file(MAKE_DIRECTORY "${ROOT_DIR}/bin/tools")
 
-if(USING_LINUX)
-    set(CMAKE_BUILD_RPATH "$ORIGIN/lib;$ORIGIN")
-    set(CMAKE_INSTALL_RPATH "$ORIGIN/lib;$ORIGIN")
-    set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
-    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
-endif()
-
 file(GLOB_RECURSE SHARED_SOURCES "${ROOT_DIR}/src/shared/*.cpp")
 file(GLOB_RECURSE CLIENT_SOURCES "${ROOT_DIR}/src/client/*.cpp")
 file(GLOB_RECURSE SERVER_SOURCES "${ROOT_DIR}/src/server/*.cpp")
@@ -68,6 +77,9 @@ if(NOT USING_ANDROID)
 	endif()
 else()
 	add_library(total_domination SHARED ${CLIENT_SOURCES})
+    set_target_properties(total_domination PROPERTIES
+        OUTPUT_NAME main
+    )
 	set(DEDICATED_SERVER OFF)
 endif()
 
@@ -162,8 +174,7 @@ if(NOT USING_ANDROID)
     set_target_properties(
         common PROPERTIES
 	        OUTPUT_NAME td_common
-            RUNTIME_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib"
-	        LIBRARY_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib"
+	        ARCHIVE_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib"
     )
 
     set_target_properties(
@@ -171,8 +182,9 @@ if(NOT USING_ANDROID)
 	        OUTPUT_NAME total_domination
             RUNTIME_OUTPUT_DIRECTORY "${ROOT_DIR}/bin"
 	        LIBRARY_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib"
+            BUILD_RPATH "$ORIGIN/lib"
+            INSTALL_RPATH "$ORIGIN/lib"
     )
-
 
     if(DEDICATED_SERVER)
         set_target_properties(
@@ -180,6 +192,8 @@ if(NOT USING_ANDROID)
 	            OUTPUT_NAME dedicated_server
                 RUNTIME_OUTPUT_DIRECTORY "${ROOT_DIR}/bin"
 	            LIBRARY_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib"
+                BUILD_RPATH "$ORIGIN/lib"
+                INSTALL_RPATH "$ORIGIN/lib"
         )
     endif()
 endif()
@@ -204,22 +218,100 @@ if(USING_LINUX)
     endif()
     set(SDLSHADERCROSS_SPIRVCROSS_SHARED OFF CACHE BOOL "" FORCE)
 elseif(USING_WINDOWS)
-    include("${ROOT_DIR}/resources/build/windows_shadercross.cmake")
+    include(
+        "${ROOT_DIR}/lib/SDL_shadercross/build-scripts/download-prebuilt-DirectXShaderCompiler.cmake"
+    )
+
+    set(SDLSHADERCROSS_VENDORED OFF CACHE BOOL "" FORCE)
+    if(DXC_SHADER_SUPPORT)
+        set(SDLSHADERCROSS_DXC ON CACHE BOOL "" FORCE)
+        target_compile_definitions(total_domination PRIVATE DXC)
+    else()
+        set(SDLSHADERCROSS_DXC OFF CACHE BOOL "" FORCE)
+    endif()
+    set(SDLSHADERCROSS_SPIRVCROSS_SHARED OFF CACHE BOOL "" FORCE)
+
+    set(SDL_CPU_X64 ON CACHE BOOL "" FORCE)
+
+    set(SPIRV_CROSS_SHARED OFF CACHE BOOL "" FORCE)
+    set(SPIRV_CROSS_STATIC ON CACHE BOOL "" FORCE)
+    set(SPIRV_CROSS_SKIP_INSTALL ON CACHE BOOL "" FORCE)
+    set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
+    set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+
+    add_subdirectory(
+        "${ROOT_DIR}/lib/SDL_shadercross/external/SPIRV-Cross"
+        EXCLUDE_FROM_ALL
+    )
+    add_subdirectory(
+        "${ROOT_DIR}/lib/SDL_shadercross/external/SPIRV-Headers"
+        EXCLUDE_FROM_ALL
+    )
+    add_subdirectory(
+        "${ROOT_DIR}/lib/SDL_shadercross/external/SPIRV-Tools"
+        EXCLUDE_FROM_ALL
+    )
+
+    if(TARGET spirv-cross-c AND NOT TARGET spirv_cross_c)
+        add_library(spirv_cross_c ALIAS spirv-cross-c)
+    endif()
+
+    set(DXC_ROOT
+        "${ROOT_DIR}/lib/SDL_shadercross/external/DirectXShaderCompiler-binaries/windows"
+    )
+    set(DirectXShaderCompiler_INCLUDE_PATH
+        "${DXC_ROOT}/inc" CACHE PATH "" FORCE
+    )
+    set(DirectXShaderCompiler_dxcompiler_BINARY
+        "${DXC_ROOT}/bin/x64/dxcompiler.dll" CACHE FILEPATH "" FORCE
+    )
+    set(DirectXShaderCompiler_dxcompiler_LIBRARY
+        "${DXC_ROOT}/lib/x64/dxcompiler.lib" CACHE FILEPATH "" FORCE
+    )
+    set(DirectXShaderCompiler_dxil_BINARY
+        "${DXC_ROOT}/bin/x64/dxil.dll" CACHE FILEPATH "" FORCE
+    )
 elseif(USING_ANDROID)
 
 endif()
 
+if(NOT USING_WINDOWS)
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib")
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib")
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/lib")
+else()
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${ROOT_DIR}/bin")
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${ROOT_DIR}/bin")
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${ROOT_DIR}/bin")
+endif()
+
+if(USING_LINUX)
+    set(CMAKE_BUILD_RPATH "$ORIGIN")
+    set(CMAKE_INSTALL_RPATH "$ORIGIN")
+    set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+endif()
 
 if(STANDALONE)
     add_subdirectory(lib/SDL EXCLUDE_FROM_ALL)
+    file(WRITE
+        "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/SDL3Config.cmake"
+        "set(SDL3_FOUND TRUE)\n"
+    )
     add_subdirectory(lib/SDL_image EXCLUDE_FROM_ALL)
     add_subdirectory(lib/SDL_ttf EXCLUDE_FROM_ALL)
     add_subdirectory(lib/SDL_net EXCLUDE_FROM_ALL)
     if (NOT USING_ANDROID)
-        set(_saved_install_bindir "${CMAKE_INSTALL_BINDIR}")
-        set(CMAKE_INSTALL_BINDIR "${ROOT_DIR}/bin/tools")
         add_subdirectory(lib/SDL_shadercross EXCLUDE_FROM_ALL)
-        set(CMAKE_INSTALL_BINDIR "${_saved_install_bindir}")
+        set_target_properties(shadercross PROPERTIES
+                RUNTIME_OUTPUT_DIRECTORY "${ROOT_DIR}/bin/tools"
+        )
+        if(USING_LINUX)
+            set_target_properties(shadercross PROPERTIES
+                BUILD_RPATH "$ORIGIN/../lib"
+                INSTALL_RPATH "$ORIGIN/../lib"
+            )
+        endif()
     endif()
 else()
     find_package(SDL3 CONFIG REQUIRED)
@@ -255,6 +347,7 @@ if(NOT USING_ANDROID)
         total_domination PRIVATE
             SDL3_shadercross::SDL3_shadercross
     )
+    add_dependencies(total_domination shadercross)
 endif()
 
 if(DEDICATED_SERVER)
@@ -266,12 +359,47 @@ endif()
 
 
 if(USING_WINDOWS)
-    include("${ROOT_DIR}/resources/build/windows_linking.cmake")
+    set(MINGW_RUNTIME_DIR "/usr/x86_64-w64-mingw32/bin")
+    set(DXC_ROOT
+        "${ROOT_DIR}/lib/SDL_shadercross/external/DirectXShaderCompiler-binaries/windows"
+    )
+
+    set(MINGW_RUNTIME_DLLS
+        "${MINGW_RUNTIME_DIR}/libgcc_s_seh-1.dll"
+        "${MINGW_RUNTIME_DIR}/libstdc++-6.dll"
+        "${MINGW_RUNTIME_DIR}/libwinpthread-1.dll"
+    )
+    set(DXC_RUNTIME_DLLS
+        "${DXC_ROOT}/bin/x64/dxcompiler.dll"
+        "${DXC_ROOT}/bin/x64/dxil.dll"
+    )
+
+    foreach(DLL IN LISTS MINGW_RUNTIME_DLLS DXC_RUNTIME_DLLS)
+        if(NOT EXISTS "${DLL}")
+            message(FATAL_ERROR "Missing runtime DLL: ${DLL}")
+        endif()
+    endforeach()
+
+    add_custom_command(TARGET total_domination POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${MINGW_RUNTIME_DLLS}
+            "$<TARGET_FILE_DIR:total_domination>"
+
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${DXC_RUNTIME_DLLS}
+            "$<TARGET_FILE_DIR:total_domination>"
+
+        COMMAND_EXPAND_LISTS
+    )
+endif()
+
+
+if(USING_WINDOWS)
     add_custom_command(
         TARGET total_domination POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${ROOT_DIR}/resources/build/run.bat"
-            "${ROOT_DIR}/bin/run.sh"
+            "${ROOT_DIR}/bin/run.bat"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${ROOT_DIR}/resources/build/RELEASE_README.md"
             "${ROOT_DIR}/bin/README.md"
@@ -279,12 +407,12 @@ if(USING_WINDOWS)
     if(OFFLINE_SHADERS AND NOT USING_ANDROID)
         add_custom_command(
             COMMENT "Compiling shaders..."
-            DEPENDS "${ROOT_DIR}/bin/lib/shadercross.exe"
+            DEPENDS "${ROOT_DIR}/bin/tools/shadercross.exe"
             WORKING_DIRECTORY "${ROOT_DIR}"
             COMMAND "${CMAKE_COMMAND}"
                 "-DSHADER_SOURCE_DIR=${ROOT_DIR}/resources/shaders"
                 "-DSHADER_RESULT_DIR=${ROOT_DIR}/bin/shaders"
-                "-DSHADERCROSS=${ROOT_DIR}/bin/tools/shadercross.exe"
+                "-DSHADERCROSS=\"$wine {ROOT_DIR}/bin/tools/shadercross.exe\""
                 "-DDXC_SHADER_SUPPORT=${DXC_SHADER_SUPPORT}"
                 -P "${ROOT_DIR}/resources/build/compile_shaders.cmake"
         )
@@ -311,7 +439,7 @@ elseif(USING_LINUX)
     if(OFFLINE_SHADERS AND NOT USING_ANDROID)
         add_custom_command(
             COMMENT "Compiling shaders..."
-            DEPENDS "${ROOT_DIR}/bin/lib/shadercross"
+            DEPENDS "${ROOT_DIR}/bin/tools/shadercross"
             WORKING_DIRECTORY "${ROOT_DIR}"
             COMMAND "${CMAKE_COMMAND}"
                 "-DSHADER_SOURCE_DIR=${ROOT_DIR}/resources/shaders"

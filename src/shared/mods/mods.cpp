@@ -55,7 +55,7 @@ ModServer::ModServer() {
     const std::string server_log_file_str = (LOCATIONS["log_dir"].get<std::filesystem::path>() / std::filesystem::path("mods.log")).u8string();
     std::filesystem::path python_executable_path = SETTINGS["python_executable"].get<std::filesystem::path>();
     if (python_executable_path == std::filesystem::path("default") || !std::filesystem::exists(python_executable_path))
-        #ifdef WIN32
+        #ifdef WINDOWS
             python_executable_path = LOCATIONS["shipped_python"].get<std::filesystem::path>() / std::filesystem::path("python.exe");
         #else
             python_executable_path = LOCATIONS["shipped_python"].get<std::filesystem::path>() / std::filesystem::path("bin/python");

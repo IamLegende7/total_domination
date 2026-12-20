@@ -178,6 +178,7 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
             }
         }
         INPUTS->process();
+        MAIN_RENDER_AGENT->step_animations();
 
         tick_count++;
         accumulator_tick -= ms_per_tick;
@@ -197,7 +198,6 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
     if (MODE == 0) {
         // TODO
     } else if (MODE == 1) {
-        MAIN_RENDER_AGENT->step_animations();
         MAIN_RENDER_AGENT->render();
         SDL_RenderPresent(RENDERER);
     }

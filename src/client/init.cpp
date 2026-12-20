@@ -15,7 +15,7 @@
 #include <string>
 #include <filesystem>
 
-#ifdef WIN32
+#ifdef WINDOWS
     #include <windows.h>
 #endif
 
@@ -48,7 +48,7 @@ bool load_settings() {
 
 SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     // Configure windows to allow for ansi colours to be displayed
-    #ifdef WIN32
+    #ifdef WINDOWS
         HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD mode = 0;
         if (GetConsoleMode(hOut, &mode)) {
