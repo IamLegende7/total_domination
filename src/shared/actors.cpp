@@ -10,6 +10,7 @@
 #include "registry.hpp"
 
 #include "mods/mods.hpp"
+#include "mods/functions.hpp"
 
 #include "utils/logger.hpp"
 #include "utils/json.hpp"
@@ -17,35 +18,6 @@
 #include "utils/uuid.hpp"
 
 #include "settings/locations.hpp"
-
-bool ActorHandler::execute_actor_function(ActorInstance* instance, const std::string& key) {
-    if (!instance || !instance->parent)
-        return false;
-
-    std::vector<ActorFunction> functions_to_execute;
-    auto it = instance->parent->functions.find(key);
-    if (it == instance->parent->functions.end()) {
-        return true;
-    }
-    functions_to_execute = it->second;
-    for (auto& function : functions_to_execute) {
-        rapidjson::Document arguments(rapidjson::kArrayType);
-        rapidjson::Document::AllocatorType& allocator = arguments.GetAllocator();
-        rapidjson::Value arg0;
-        arg0.SetString(instance->uuid.str().c_str(), allocator);
-        arguments.PushBack(arg0, allocator);
-        for (rapidjson::SizeType i = 0; i < function.arguments.Size(); i++) {
-            rapidjson::Value arg;
-            arg.CopyFrom(function.arguments[i], allocator);
-            arguments.PushBack(arg, allocator);
-        }
-        ModServerRequest response = MOD_SERVER->execute(function.function, arguments);
-        if (response.get_status() != 0) {
-            LOG(LogLevel::Warning, "Could not execute \"%s\": Code: %d", function.function.c_str(), response.get_status());
-        }
-    }
-    return true;
-}
 
 ActorHandler::ActorHandler(Player* player, Map* map) {
     this->player = player;
@@ -112,29 +84,41 @@ bool ActorHandler::load_actor(const std::string& id) {
             actor.defence_value = actor_json["defence_value"].GetInt();
     }
     rapidjson::Value& code_json = actor_json["code"];
-    // TOOD: error handling
     for (rapidjson::Value::ConstMemberIterator itr = code_json.MemberBegin(); itr != code_json.MemberEnd(); ++itr) {
-        const std::string func_key = itr->name.GetString();
-
+        if (!itr->name.IsString()) {
+            LOG(LogLevel::Warning, "Could not load actor \"%s\" function: event key is not of type string", id.c_str());
+            continue;
+        }
+        const std::string event_str = itr->name.GetString();
+        FunctionCallEvent event = FunctionCallEvent::None;
+        if (event_str == "CardPlace")
+            event = FunctionCallEvent::CardPlace;
+        else if (event_str == "CardDraw")
+            event = FunctionCallEvent::CardDraw;
+        else if (event_str == "CardRound")
+            event = FunctionCallEvent::CardRound;
+        else if (event_str == "ActorSpawn")
+            event = FunctionCallEvent::ActorSpawn;
+        else if (event_str == "ActorDeath")
+            event = FunctionCallEvent::ActorDeath;
+        else if (event_str == "ActorRound")
+            event = FunctionCallEvent::ActorRound;
+        if (event == FunctionCallEvent::None)
+            continue;
+        FunctionCall fun_call;
         for (rapidjson::SizeType i = 0; i < itr->value.Size(); i++) {
-            ActorFunction code_func;
-            code_func.function = itr->value[i]["function"].GetString();
-            code_func.arguments.SetArray();
-
-            rapidjson::Document::AllocatorType& allocator = code_func.arguments.GetAllocator();
-            for (rapidjson::SizeType args_i = 0; args_i < itr->value[i]["arguments"].Size(); args_i++) {
-                const rapidjson::Value& source = itr->value[i]["arguments"][args_i];
-
-                rapidjson::Value argument;
-                argument.CopyFrom(source, allocator);
-
-                code_func.arguments.PushBack(
-                    std::move(argument),
-                    allocator
-                );
+            fun_call.args.clear();
+            if (!itr->value[i].HasMember("function") || !itr->value[i].HasMember("arguments")) {
+                LOG(LogLevel::Warning, "Error while loading a function of event \"%s\" of actor \"%s\": missing one or more members of [\"function\", \"arguments\"]", event_str.c_str(), id.c_str());
+                continue;
             }
-            //LOG(LogLevel::Debug, "Adding function \"%s\" to actor \"%s\"", code_func.function.c_str(), actor.id.c_str());
-            actor.functions[func_key].push_back(std::move(code_func));
+            if (!itr->value[i]["function"].IsString() || !itr->value[i]["arguments"].IsArray()) {
+                LOG(LogLevel::Warning, "Error while loading a function of event \"%s\" of actor \"%s\": one or more members are of wrong type (expected [string, array])", event_str.c_str(), id.c_str());
+                continue;
+            }
+            fun_call.id = ModFunctionID{itr->value[i]["function"].GetString()};
+            fun_call.load_args(itr->value[i]["arguments"]);
+            actor.functions[event].push_back(fun_call);
         }
     }
 
@@ -190,7 +174,10 @@ ActorInstance* ActorHandler::spawn_actor(const std::string& id, const TileCoords
     tile->actors.push_back(&instances.back());
 
     size_t before = instances.size();
-    execute_actor_function(&instances.back(), "spawn");
+    for (FunctionCall call : instances.back().parent->functions[FunctionCallEvent::ActorSpawn]) {
+        call.args.insert(call.args.begin(), FunctionCallArgument{instances.back().uuid.str()});
+        MOD_SERVER->execute(call);
+    }
 
     LOG(LogLevel::Debug, "Spawned instance of \"%s\" at %d %d. Length is now: %d; Length of tile->actors: %d", id.c_str(), coords.x, coords.y, instances.size(), tile->actors.size());
     if (instances.size() != before)
@@ -248,7 +235,10 @@ int ActorHandler::get_instance_index(const UUID4& uuid, bool suppress_logs) {
 
 bool ActorHandler::round() {
     for (auto& instance : instances) {
-        execute_actor_function(&instance, "round");
+        for (FunctionCall call : instance.parent->functions[FunctionCallEvent::ActorRound]) {
+            call.args.insert(call.args.begin(), FunctionCallArgument{instance.uuid.str()});
+            MOD_SERVER->execute(call);
+        }
     }
     return true;
 }

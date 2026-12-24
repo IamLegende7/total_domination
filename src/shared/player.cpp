@@ -25,15 +25,15 @@ Player::Player(Map* map, const std::string& name, const SDL_Color& colour) {
 
 Player::~Player() {}
 
-int* Player::get_resource(const std::string& resource_id, bool suppress_logs) {
+int Player::get_resource(const std::string& resource_id, bool suppress_logs) {
     for (auto& [key, value] : resources) {
         if (key == resource_id)
-            return &value;
+            return value;
     }
 
     if (!suppress_logs)
         LOG(LogLevel::Warning, "Requested nonexistent resource \"%s\".", resource_id.c_str());
-    return nullptr;
+    return -1;
 }
 
 bool Player::set_resource(const std::string& resource_id, const int& count) {

@@ -71,7 +71,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     load_settings();
 
     // LOGGER //
-    LOGGER.set_logfile(LOCATIONS["log_file"].get<std::filesystem::path>()); // Logger function has its own error handling
+    set_logfile(LOCATIONS["log_file"].get<std::filesystem::path>());
 
     // SDL //
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
@@ -174,16 +174,13 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     LOG(LogLevel::Info, "Loading Fonts..");
     MAIN_RENDER_AGENT->add_font("def_font", SETTINGS["font"].get<std::filesystem::path>(), SETTINGS["font_size"].get<float>());
 
+    // Seeding SDL_rand
+    SDL_srand(0);
+
     // Mod Server //
     LOG(LogLevel::Info, "Starting ModServer..");
     MOD_SERVER = new ModServer();
-    ModServerRequest response = MOD_SERVER->load_mod(LOCATIONS["mod_dir"].get<std::filesystem::path>()/std::filesystem::path("td"));
-    if (response.get_status() == 0) {
-        LOG(LogLevel::Info, "ModServer: Code %d", response.get_status());
-    } else {
-        LOG(LogLevel::Critical, "Mod server connection could not be established: Code %d", response.get_status());
-        return SDL_APP_FAILURE;
-    }
+    MOD_SERVER->load(LOCATIONS["mod_dir"].get<std::filesystem::path>()/"td"); // TODO: do through setting
 
     // Loading UI
     // TODO: Use config files / make this editable by mods
@@ -191,9 +188,6 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     if (root_widget) {
         root_widget->load_page("page:combat", std::filesystem::path("resources/ui_layouts/combat.jsonc"));
     }
-
-    // Seeding SDL_rand
-    SDL_srand(0); // TODO: Move to before ModServer, so that mods can use rand in their startup
 
     LOG(LogLevel::Info, "Setup all done!");
 
@@ -208,29 +202,12 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
         LOG(LogLevel::Info, "Running tests..");
         
         if (DEBUG["test_mod_server"].get<bool>()) {
-            response = MOD_SERVER->status();
+            ModFunctionResponse response = MOD_SERVER->execute(ModFunctionID("td", "test_status"));
             if (response.get_status() == 0) {
-                LOG(LogLevel::Info, "Mod server reports: Code %d", response.get_status());
+                LOG(LogLevel::Info, "Mod server reports: code %d", response.get_status());
             } else {
-                LOG(LogLevel::Critical, "Mod server connection could not be established: Code %d", response.get_status());
+                LOG(LogLevel::Critical, "Mod server connection could not be established: code %d", response.get_status());
                 return SDL_APP_FAILURE;
-            }
-
-            const std::string function = "td:test_echo";
-
-            rapidjson::Document args(rapidjson::kArrayType);
-            rapidjson::Value str_obj;
-            str_obj.SetString("Test!", args.GetAllocator());
-            args.PushBack(str_obj, args.GetAllocator());
-
-            response = MOD_SERVER->execute(function, args);
-            if (response.get_status() == 0) {
-                rapidjson::StringBuffer buffer;
-                rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-                response.data.Accept(writer);
-                LOG(LogLevel::Info, "Mod server reports: Code %d, data: %s", response.get_status(), buffer.GetString());
-            } else {
-                LOG(LogLevel::Error, "Mod server test failed: Code %d", response.get_status());
             }
         }
 
@@ -240,8 +217,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
             LOG(LogLevel::Warning,  "Testing Logger");
             LOG(LogLevel::Error,    "Testing Logger");
             LOG(LogLevel::Critical, "Testing Logger");
-            rapidjson::Document args;
-            MOD_SERVER->execute("td:test_logger", args);
+            MOD_SERVER->execute(ModFunctionID("td", "test_logger"));
         }
 
         if (DEBUG["print_locations"].get<bool>()) {

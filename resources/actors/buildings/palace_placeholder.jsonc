@@ -6,7 +6,7 @@
     "attack_value": 0,
     "defence_value": 0,
     "code": {
-        "spawn": [{
+        "ActorSpawn": [{
             "function": "td:spawn_palace",
             "arguments": []
         }]

@@ -42,6 +42,12 @@ namespace Widgets {
         Widget(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio, Sint32 max_children);
         virtual ~Widget() = default;
 
+        Widget(const Widget&) = delete;
+        Widget& operator=(const Widget&) = delete;
+
+        Widget(Widget&&) = delete;
+        Widget& operator=(Widget&&) = delete;
+
         virtual bool add_child(std::unique_ptr<Widget> child);
         virtual bool render(SDL_Renderer* renderer, int x, int y, int width, int height);
         virtual void set_zoom(Uint8 new_zoom);
@@ -127,11 +133,11 @@ namespace Widgets {
     };
 
     struct Text : public Widget {
-        TTF_Text* text;
-        TTF_Font* font;
-        SDL_Color colour;
-        bool caching;
-        RenderAgentSprite* cache_sprite;
+        TTF_Text* text = nullptr;
+        TTF_Font* font = nullptr;
+        SDL_Color colour = {255, 255, 255, 255};
+        bool caching = false;
+        RenderAgentSprite* cache_sprite = nullptr;
 
         Text(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio):
             Widget(agent, id, x_ratio, y_ratio, width_ratio, height_ratio, 0) {};

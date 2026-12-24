@@ -1,310 +1,219 @@
-#include <SDL3/SDL_process.h>
-#include <SDL3/SDL_iostream.h>
-#include <SDL3/SDL_timer.h>
+#include <sol/sol.hpp>
 #include <SDL3/SDL_stdinc.h>
 #include <string>
 #include <filesystem>
-#include <cstdint>
-
 #include "rapidjson/document.h"
-#include "rapidjson/rapidjson.h"
-#include "rapidjson/writer.h"
-#include "rapidjson/stringbuffer.h"
-#include "rapidjson/error/en.h"
 
 #include "mods/mods.hpp"
+#include "mods/functions.hpp"
 
 #include "utils/logger.hpp"
+#include "utils/json.hpp"
 
-#include "settings/locations.hpp"
-#include "settings/main.hpp"
-
-int ModServerRequest::get_status() {
-    if (!data.IsObject())
-        return -200;
-    if (!data.HasMember("status"))
-        return -200;
-    if (!data["status"].IsInt())
-        return -200;
-    return data["status"].GetInt();
+ModFunctionID::ModFunctionID(const std::string& string) {
+    auto itr = string.find(':');
+    if (itr == std::string::npos)
+        return;
+    mod_id = string.substr(0, itr);
+    fun_id = string.substr(itr+1);
 }
 
-std::string ModServer::type_to_string(ModServerRequestType& type) {
-    switch (type) {
-        case ModServerRequestType::execute:  return "execute";
-        case ModServerRequestType::load_mod: return "load_mod";
-        case ModServerRequestType::status:   return "status";
-        case ModServerRequestType::response: return "response";
-        case ModServerRequestType::error:    return "error";
-        default:                             return "[Unknown ModServerRequestType]";
+ModFunctionID::ModFunctionID(const std::string& mod_id, const std::string& fun_id): mod_id(mod_id), fun_id(fun_id) {};
+
+std::string ModFunctionID::str() const {
+    return mod_id+":"+fun_id;
+}
+
+Mod::Mod(sol::state& lua, const std::filesystem::path& path): path(path) {
+    if (!std::filesystem::exists(path/"mod.jsonc")) {
+        LOG(LogLevel::Error, "Could not load mod at \"%s\": \"%s\" does not exist.", path.u8string().c_str(), (path/"mod.jsonc").u8string().c_str());
+        return;
     }
+    rapidjson::Document doc = open_json(path/"mod.jsonc");
+    if (!doc.HasMember("id") && !doc["id"].IsString()) {
+        LOG(LogLevel::Error, "Could not load mod at \"%s\": object \"id\" is not of correct type (expected string).", path.u8string().c_str());
+        return;
+    }
+    mod_id = doc["id"].GetString();
+
+
+    env = sol::environment(lua, sol::create);
+    env["_G"] = env;
+
+    for (const auto &name : whitelisted) {
+        env[name] = lua[name];
+    }
+
+    for (const auto &name : safe_libraries) {
+        sol::table copy(lua, sol::create);
+        sol::table original = lua[name];
+
+        for (const auto &pair : original) {
+            copy[pair.first] = pair.second;
+        }
+        env[name] = copy;
+    }
+
+
+    // API
+    sol::table api = lua.create_table();
+    api["mod_id"] = mod_id;
+
+    api.set_function("log", [id = mod_id](int log_level, const std::string& message) {
+        ModAPI::log(id, log_level, message);
+    });
+    sol::table log_level = lua.create_table();
+    log_level["Debug"]    = static_cast<int>(LogLevel::Debug);
+    log_level["Info"]     = static_cast<int>(LogLevel::Info);
+    log_level["Warning"]  = static_cast<int>(LogLevel::Warning);
+    log_level["Error"]    = static_cast<int>(LogLevel::Error);
+    log_level["Critical"] = static_cast<int>(LogLevel::Critical);
+    api["LogLevel"] = log_level;
+
+    api.set_function("include", [mod = this, &lua](const std::string& include_path) {
+        return ModAPI::include(mod, lua, mod->path/include_path);
+    });
+
+    sol::table registry = lua.create_table();
+    registry.set_function("load_file", ModAPI::registry_load_file);
+    registry.set_function("set_value", ModAPI::registry_set_value);
+    registry.set_function("get", ModAPI::registry_get);
+    api["registry"] = registry;
+
+    sol::table player = lua.create_table();
+    player.set_function("get_resource", ModAPI::player_get_resource);
+    player.set_function("set_resource", ModAPI::player_set_resource);
+    player.set_function("get_faction", ModAPI::player_get_faction);
+    api["player"] = player;
+
+    sol::table actor = lua.create_table();
+    actor.set_function("get_pos", ModAPI::actor_get_pos);
+    actor.set_function("get_owner", ModAPI::actor_get_owner);
+    actor.set_function("spawn", ModAPI::actor_spawn);
+    actor.set_function("delete", ModAPI::actor_delete);
+    api["actor"] = actor;
+
+    env["api"] = api;
+
+
+    if (!std::filesystem::exists(path/"init.lua")) {
+        LOG(LogLevel::Error, "Could not load mod \"%s\": \"%s\" does not exist.", mod_id.c_str(), (path/"init.lua").u8string().c_str());
+        return;
+    }
+    if (ModAPI::include(this, lua, path/"init.lua") != 0) {
+        LOG(LogLevel::Error, "Could not load mod \"%s\": failed to execute init.lua.", mod_id.c_str());
+        return;
+    }
+    ok = true;
 }
 
-ModServerRequestType ModServer::string_to_type(std::string string) {
-    if (string == "execute")       return ModServerRequestType::execute;
-    else if (string == "load_mod") return ModServerRequestType::load_mod;
-    else if (string == "status")   return ModServerRequestType::status;
-    else if (string == "response") return ModServerRequestType::response;
-    else if (string == "error")    return ModServerRequestType::error;
-    else                           return ModServerRequestType::error;
+
+
+std::tuple<sol::object, sol::object> ModServer::_load_string(const std::string& str, const std::string& chunkname) {
+    if (!str.empty() && str[0] == LUA_SIGNATURE[0]) {
+        LOG(LogLevel::Warning, "_load_string() was passed bytecode! As \"%s\"", chunkname);
+        return std::make_tuple(sol::nil, sol::make_object(lua, "Bytecode prohibited by Lua sandbox"));
+    }
+
+    sol::load_result result = lua.load(str, chunkname, sol::load_mode::text);
+    if (result.valid()) {
+        sol::function func = result;
+        return std::make_tuple(func, sol::nil);
+    } else {
+        return std::make_tuple(sol::nil, sol::make_object(lua, ((sol::error)result).what()));
+    }
 }
 
 ModServer::ModServer() {
-    const std::filesystem::path server_path = SETTINGS["mod_server_path"].get<std::filesystem::path>();
-    const std::string server_path_str = server_path.u8string();
-    const std::string server_log_file_str = (LOCATIONS["log_dir"].get<std::filesystem::path>() / std::filesystem::path("mods.log")).u8string();
-    std::filesystem::path python_executable_path = SETTINGS["python_executable"].get<std::filesystem::path>();
-    if (python_executable_path == std::filesystem::path("default") || !std::filesystem::exists(python_executable_path))
-        #ifdef WINDOWS
-            python_executable_path = LOCATIONS["shipped_python"].get<std::filesystem::path>() / std::filesystem::path("python.exe");
-        #else
-            python_executable_path = LOCATIONS["shipped_python"].get<std::filesystem::path>() / std::filesystem::path("bin/python");
-        #endif
-    if (!std::filesystem::exists(python_executable_path)) {
-        LOG(LogLevel::Critical, "Python path is not valid: \"%s\"", python_executable_path.u8string().c_str());
-        return;
-    }
-    const std::string python_executable_path_str = python_executable_path.u8string();
-    const char* args[] = {python_executable_path_str.c_str(), server_path_str.c_str(), server_log_file_str.c_str(), nullptr};
-    LOG(LogLevel::Debug, "Executing %s %s %s", args[0], args[1], args[2]);
-    process = SDL_CreateProcess(args, true);
-    if (!process) {
-        LOG(LogLevel::Error, "Could not create mod server process: %s", SDL_GetError());
-        return;
-    }
-    output = SDL_GetProcessOutput(process);
-    if (!output) {
-        LOG(LogLevel::Error, "Could not create mod server output stream: %s", SDL_GetError());
-        return;
-    }
-    input = SDL_GetProcessInput(process);
-    if (!input) {
-        LOG(LogLevel::Error, "Could not create mod server input stream: %s", SDL_GetError());
-        return;
-    }
+    lua.open_libraries(
+        sol::lib::base,
+        sol::lib::coroutine,
+        sol::lib::string,
+        sol::lib::table,
+        sol::lib::math
+    );
+    lua.set_function("error_handler", [](lua_State* L) -> int {
+        const char* error = lua_tostring(L, 1);
+        LOG(LogLevel::Warning, "Lua error: %s", error ? error : "unknown error");
+        return 1;
+    });
 }
 
-ModServer::~ModServer() {
-    if (process)
-        SDL_DestroyProcess(process);
+bool ModServer::load(const std::filesystem::path& path) {
+    mods.push_back(Mod(lua, path));
+    return mods.back().ok;
 }
 
-// Tools //
-std::string ModServer::uuid4(){
-    uint8_t bytes[12];
-
-    for (size_t i = 0; i < 12; i += 4) {
-        uint32_t value = SDL_rand_bits();
-
-        bytes[i + 0] = static_cast<uint8_t>(value >> 24);
-        bytes[i + 1] = static_cast<uint8_t>(value >> 16);
-        bytes[i + 2] = static_cast<uint8_t>(value >> 8);
-        bytes[i + 3] = static_cast<uint8_t>(value);
+bool ModServer::check_path(const std::filesystem::path& base_path, const std::filesystem::path& untrusted_path) const {
+    if (base_path.empty()) {
+        LOG(LogLevel::Debug, "Rejected path \"%s\": base path is empty.", untrusted_path.u8string().c_str());
+        return false;
     }
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
-    bytes[8] = (bytes[8] & 0x3F) | 0x80;
-    char buffer[37];
+    if (!std::filesystem::exists(untrusted_path)) {
+        LOG(LogLevel::Debug, "Rejected path \"%s\": does not exists.", untrusted_path.u8string().c_str());
+        return false;
+    }
 
-    std::snprintf(
-        buffer,
-        sizeof(buffer),
-        "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-        bytes[0],  bytes[1],  bytes[2],  bytes[3],
-        bytes[4],  bytes[5],
-        bytes[6],  bytes[7],
-        bytes[8],  bytes[9],
-        bytes[10], bytes[11], bytes[12], bytes[13],
-        bytes[14], bytes[15]
+    const auto base = std::filesystem::weakly_canonical(base_path);
+    const auto path = std::filesystem::weakly_canonical(untrusted_path);
+    auto mismatch = std::mismatch(
+        base.begin(), base.end(),
+        path.begin(), path.end()
     );
 
-    return std::string(buffer);
+    return mismatch.first == base.end();
 }
 
-// Calls //
-void ModServer::send_request(ModServerRequest& request) {
-    rapidjson::Document request_json;
-    request_json.SetObject();
-
-    rapidjson::Value uuid;
-    uuid.SetString(request.uuid.c_str(), request_json.GetAllocator());
-    rapidjson::Value type;
-    type.SetString(type_to_string(request.type).c_str(), request_json.GetAllocator());
-    rapidjson::Value origin;
-    if (request.origin)
-        origin.SetString("TDModServer", request_json.GetAllocator());
-    else
-        origin.SetString("TD", request_json.GetAllocator());
-
-    request_json.AddMember("id", uuid, request_json.GetAllocator());
-    request_json.AddMember("type", type, request_json.GetAllocator());
-    request_json.AddMember("origin", origin, request_json.GetAllocator());
-    request_json.AddMember("data", request.data, request_json.GetAllocator());
-
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-    request_json.Accept(writer);
-
-    std::string request_str = std::string(buffer.GetString())+"\n";
-
-    //LOG(LogLevel::Debug, "Sending request: %s", request_str.c_str());
-    SDL_WriteIO(input, request_str.data(), request_str.size());
-    SDL_FlushIO(input);
+std::tuple<sol::object, sol::object> ModServer::load_file(const std::filesystem::path& path) {
+    return _load_string(open_file(path), std::string("@") + path.u8string());
 }
 
-void ModServer::handle_function_request(ModServerRequest& request) {
-    rapidjson::Value& data = request.data;
-    rapidjson::Value args(rapidjson::kArrayType);
-    
-    ModServerRequest result = {request.uuid, ModServerRequestType::response};
-    result.data.SetObject();
-    rapidjson::Value status;
-    rapidjson::Value return_val;
-    status.SetInt(1);
-    return_val.SetObject();
-    rapidjson::Document::AllocatorType allocator = result.data.GetAllocator();
-    result.data.AddMember("status", status, allocator);
-    result.data.AddMember("return", return_val, allocator);
+Mod* ModServer::get_mod(const std::string& mod_id, bool suppress_logs) {
+    for (Mod& mod : mods) {
+        if (mod.mod_id == mod_id)
+            return &mod;
+    }
+    if (!suppress_logs)
+        LOG(LogLevel::Warning, "Could not find a loaded mod with id \"%s\"", mod_id.c_str());
+    return nullptr;
+}
 
-    if (!data.IsObject()) {
-        LOG(LogLevel::Error, "Could not process function: data is not an object.");
-    } else if (
-        !data.HasMember("function") ||
-        !data.HasMember("args")
-    ) {
-        LOG(LogLevel::Error, "Could not process function: is missing one or more of: [\"function\", \"args\"].");
-    } else if (
-        !data["function"].IsString() ||
-        !data["args"].IsArray()
-    ) {
-        LOG(LogLevel::Error, "Could not process function: one or more keys are of incorrect type: [\"function\": str, \"args\": list]");
-    } else {
-        std::string function_str = data["function"].GetString();
-        args = data["args"];
-        bool found = false;
-        for (auto& [func_str, func] : ModServerFunctions::functions) {
-            if (func_str == function_str) {
-                func(args, result.data);
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            LOG(LogLevel::Warning, "Requested function \"%s\" not found.", function_str.c_str());
-            result.data["status"].SetInt(2);
-        }
+ModFunctionResponse ModServer::execute(const FunctionCall& call) {
+    Mod* mod = get_mod(call.id.mod_id);
+    if (!mod) {
+        LOG(LogLevel::Warning, "Could not execute function (%s): mod \"%s\" not found", call.id.str().c_str(), call.id.mod_id.c_str());
+        return ModFunctionResponse{-1, sol::nil};
     }
 
-    send_request(result);
-}
-
-ModServerRequest ModServer::get_response() {
-    bool stop_loop = false;
-    ModServerRequest response;
-    while (!stop_loop) {    
-        std::string output_str;
-        char character = 0;
-        while (character != '\n') {
-            size_t n = SDL_ReadIO(output, &character, 1);
-            if (SDL_GetIOStatus(output) == SDL_IO_STATUS_EOF) {
-                LOG(LogLevel::Error, "Mod server closed its output stream.");
-                response.type = ModServerRequestType::error;
-                response.data.SetObject();
-                return response;
-            }
-            if (n == 0) {
-                SDL_Delay(1);
-                continue;
-            }
-            if (character != '\n')
-                output_str.push_back(character);
-        }
-        //LOG(LogLevel::Debug, "Recieved: \"%s\"", output_str.c_str());
-
-        rapidjson::Document response_json;
-        try {
-            response_json.Parse<rapidjson::kParseCommentsFlag | rapidjson::kParseTrailingCommasFlag>(output_str.c_str(), strlen(output_str.c_str()));
-            if (response_json.HasParseError()) {
-                int error_offset = response_json.GetErrorOffset();
-                const char* error_message = rapidjson::GetParseError_En(response_json.GetParseError());
-                LOG(LogLevel::Error, "Error parsing json response: %s (offset: %d)", error_message, error_offset);
-                response_json = rapidjson::Document();
-                response_json.SetObject();
-            }
-        } catch (const std::exception& e) {
-            LOG(LogLevel::Error, "Could not load json response: %s", e.what());
-            response_json = rapidjson::Document();
-            response_json.SetObject();
-        }
-        
-        response = {"00000000-0000-4000-0000-000000000000", ModServerRequestType::error, true};
-        if (!response_json.IsObject()) {
-            LOG(LogLevel::Error, "Could not load response: root is not an object.");
-            stop_loop = true;
-        } else if (
-            !response_json.HasMember("id") ||
-            !response_json.HasMember("type") ||
-            !response_json.HasMember("origin") ||
-            !response_json.HasMember("data")
-        ) {
-            LOG(LogLevel::Error, "Could not load response: is missing one or more of: [\"id\", \"type\", \"origin\", \"data\"].");
-            stop_loop = true;
-        } else if (
-            !response_json["id"].IsString() ||
-            !response_json["type"].IsString() ||
-            !response_json["origin"].IsString() ||
-            !response_json["data"].IsObject()
-        ) {
-            LOG(LogLevel::Error, "Could not load response: one or more keys are of incorrect type: [\"id\": str, \"type\": str, \"origin\": str, \"data\": dict].");
-            stop_loop = true;
-        } else {
-            response.uuid = response_json["id"].GetString();
-            response.type = string_to_type(std::string(response_json["type"].GetString()));
-            response.origin = (std::string(response_json["origin"].GetString()) == "TDModServer");
-            response.data.CopyFrom(response_json["data"], response_json.GetAllocator());
-            if (response.type == ModServerRequestType::execute) {
-                handle_function_request(response);
-            } else {
-                stop_loop = true;
-            }
-        }
+    sol::optional<sol::protected_function> function = mod->env[call.id.fun_id];
+    if (!function) {
+        LOG(LogLevel::Warning, "Could not execute function (%s): function \"%s\" is not valid", call.id.str().c_str(), call.id.fun_id.c_str());
+        return ModFunctionResponse{-1, sol::nil};
     }
-    return response;
-}
 
-// API //
-ModServerRequest ModServer::status() {
-    ModServerRequest request = {uuid4(), ModServerRequestType::status};
-    send_request(request);
-    return get_response();
-}
+    std::vector<sol::object> args;
+    args.reserve(call.args.size());
+    for (const FunctionCallArgument& arg : call.args)
+        args.push_back(arg.get(lua));
 
-ModServerRequest ModServer::execute(const std::string& function, rapidjson::Document& args) {
-    ModServerRequest request = {uuid4(), ModServerRequestType::execute};
-    rapidjson::Value json_function;
-    rapidjson::Value json_args;
+    sol::protected_function_result result = (*function)(sol::as_args(args));
+    if (!result.valid()) {
+        sol::error err = result;
+        LOG(LogLevel::Warning, "Error executing function (%s): %s", call.id.str().c_str(), err.what());
+        return ModFunctionResponse{-1, sol::nil};
+    }
 
-    rapidjson::Document::AllocatorType& allocator = request.data.GetAllocator();
+    if (result.return_count() != 2) {
+        LOG(LogLevel::Warning, "Function (%s) returned %d values, expected 2", call.id.str().c_str(), result.return_count());
+        return ModFunctionResponse{-1, sol::nil};
+    }
 
-    request.data.SetObject();
-    json_function.SetString(function.c_str(), allocator);
-    json_args.CopyFrom(args, allocator);
+    sol::object status = result.get<sol::object>();
+    sol::object value = result.get<sol::object>(2);
+    if (status.get_type() != sol::type::number) {
+        LOG(LogLevel::Warning, "Error executing function (%s): first return value is not of type sol::type::number", call.id.str().c_str());
+        return ModFunctionResponse{-1, sol::nil};
+    }
 
-    request.data.AddMember("function", json_function, allocator);
-    request.data.AddMember("args", json_args, allocator);
-    
-    send_request(request);
-    return get_response();
-}
-
-ModServerRequest ModServer::load_mod(const std::filesystem::path& path) {
-    ModServerRequest request = {uuid4(), ModServerRequestType::load_mod};
-    rapidjson::Value json_path;
-
-    request.data.SetObject();
-    json_path.SetString(path.u8string().c_str(), request.data.GetAllocator());
-
-    request.data.AddMember("path", json_path, request.data.GetAllocator());
-    
-    send_request(request);
-    return get_response();
+    return ModFunctionResponse{status.as<int>(), value};
 }

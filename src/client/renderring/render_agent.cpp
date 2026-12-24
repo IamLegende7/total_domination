@@ -36,6 +36,7 @@ RenderAgent::RenderAgent(SDL_Renderer* renderer) {
 }
 
 RenderAgent::~RenderAgent() {
+    root_widget.reset();
     if (text_engine != nullptr) {
         TTF_DestroyRendererTextEngine(text_engine);
     }

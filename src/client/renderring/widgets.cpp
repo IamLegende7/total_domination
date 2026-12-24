@@ -90,7 +90,7 @@ namespace Widgets {
                         widget->add_child(load_widget(data["children"][i], agent)); // FIXME: Does not work with Widgets::Pages
             }
         }
-        LOG(LogLevel::Debug, "New Widget: [\"%s\"] of type \"%s\" at (%f, %f), size %fx%f", widget->id.c_str(), type.c_str(), widget->x_ratio, widget->y_ratio, widget->width_ratio, widget->height_ratio);
+        LOG(LogLevel::Debug, "New Widget: [\"%s\"] of type \"%s\" at (%.1f, %.1f), size %.1fx%.1f", widget->id.c_str(), type.c_str(), widget->x_ratio, widget->y_ratio, widget->width_ratio, widget->height_ratio);
         return widget;
     }
 
@@ -104,12 +104,12 @@ namespace Widgets {
             LOG(LogLevel::Error, "Could not add child to Widget [%s]: too many children (%zu >= %d)", id.c_str(), children.size(), max_children);
             return false;
         }
+        if (agent->widget_lookup.find(child->id) != agent->widget_lookup.end()) {
+            LOG(LogLevel::Warning, "Tried to add widget with id [\"%s\"] but this id already exists in widget_lookup.", child->id.c_str());
+            return false;
+        }
         children.push_back(std::move(child));
         if (children.back()->id != "widget:none") {
-            if (agent->widget_lookup.find(children.back()->id) != agent->widget_lookup.end()) {
-                LOG(LogLevel::Warning, "Tried to add widget with id [\"%s\"] but this id already exists in widget_lookup.", children.back()->id.c_str());
-                return false;
-            }
             agent->widget_lookup[children.back()->id] = children.back().get();
         }
         return true;
@@ -556,13 +556,16 @@ namespace Widgets {
     }
 
     void MapView::dirty() {
-        this->dirty_view = true;
+        dirty_view = true;
     }
 
 
     Text::~Text() {
-        if (this->text)
-            TTF_DestroyText(this->text);
+        if (text) {
+            LOG(LogLevel::Debug, "Destroying TTF_Text: %p", (void*)text);
+            TTF_DestroyText(text);
+            text = nullptr;
+        }
     }
 
     bool Text::add_child(std::unique_ptr<Widget> /*child*/) {

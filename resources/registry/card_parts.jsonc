@@ -1,8 +1,0 @@
-{
-    "td:special": "td:card_parts:seal_special",
-    "td:neutral": "td:card_parts:seal_neutral",
-    "td:unit":    "td:card_parts:seal_unit",
-    "td:military_building": "td:card_parts:seal_military_building",
-    "td:economy_building":  "td:card_parts:seal_economy_building",
-    "td:human": "td:card_parts:frame_human"
-}

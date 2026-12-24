@@ -1,23 +1,31 @@
-#ifndef LOGGER_HPP
-#define LOGGER_HPP
+#pragma once
 
-#include <string>
-#include <fstream>
-#include <sstream>
-#include <cstdarg>
 #include <SDL3/SDL.h>
+#include <string>
 #include <filesystem>
-
-// Log rotation
+#include <sstream>
+#include <fstream>
+#include <cstdarg>
 #include <cstdio>
 
-// Time
-#include <chrono>
-#include <iomanip>
+static std::filesystem::path log_file = "none";
+static std::ofstream log_stream;
+inline bool set_logfile(const std::filesystem::path& file) {
+    if (!std::filesystem::exists(file))
+        return false;
+    log_file = file;
+    log_stream.open(file, std::ios::out | std::ios::trunc);
+    if (!log_stream.is_open())
+        return false;
+    log_stream << "<< Cleared log file >>" << std::endl;
+    return true;
+};
 
-/////////////
-// LOGGING //
-/////////////
+inline void close() {
+    if (log_stream.is_open())
+        log_stream.close();
+};
+
 
 // Windows is stupid
 enum class LogLevel {
@@ -28,101 +36,42 @@ enum class LogLevel {
     Critical
 };
 
-class Logger {
-    public:
-        Logger() {
-            start_time = std::chrono::steady_clock::now();
-            previous_time = std::chrono::steady_clock::now();
-        }
+constexpr const char* level_string[] = {
+    "Debug    ",
+    "Info     ",
+    "Warning  ",
+    "ERROR    ",
+    "CRITICAL "
+};
+constexpr int level_string_size = sizeof(level_string) / sizeof(level_string[0]);
 
-        ~Logger() {
-            if (log_file.is_open()) {
-                log_file.close();
-            }
-        }
+constexpr const char* colour_code[] = {
+    "\033[32m",   // Green
+    "\033[37m",   // White
+    "\033[33m",   // Yellow
+    "\033[31m",   // Red
+    "\033[41;37m" // Red background with white text
+};
+constexpr int colour_code_size = sizeof(colour_code) / sizeof(colour_code[0]);
 
-        void log(const std::filesystem::path& file, const char* func, LogLevel level, const char* format, ...) {
-            std::ostringstream oss;
-                va_list args;
-                va_start(args, format);
-                
-                char buffer[256];
-                vsnprintf(buffer, sizeof(buffer), format, args);
-                va_end(args);
-            oss << buffer;
-
-            std::string message = oss.str();
-
-            if (!message.empty() && message.back() == '\n') {
-                message.pop_back();
-            }
-
-            std::string prefix;
-            std::string color_code;
-            switch (level) {
-                    case LogLevel::Debug:
-                        prefix = "DEBUG   ";
-                        color_code = "\033[32m"; // Green
-                        break;
-                    case LogLevel::Info:     
-                        prefix = "INFO    ";
-                        color_code = "\033[37m"; // White
-                        break;
-                    case LogLevel::Warning:
-                        prefix = "WARNING ";
-                        color_code = "\033[33m"; // Yellow
-                        break;
-                    case LogLevel::Error:
-                        prefix = "ERROR   ";
-                        color_code = "\033[31m"; // Red
-                        break;
-                    case LogLevel::Critical:
-                        prefix = "CRITICAL";
-                        color_code = "\033[41;37m"; // Red background with white text
-                        break;
-            }
-
-            // Get elapsed time
-            auto now = std::chrono::steady_clock::now();
-            auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - previous_time).count();
-            previous_time = now;
-
-            // Convert elapsed time into seconds and milliseconds
-            long seconds = elapsed_ms / 1000;
-            long milliseconds = elapsed_ms % 1000;
-
-            std::ostringstream timeStream;
-            timeStream << seconds << '.' << std::setfill('0') << std::setw(3) << milliseconds;
-
-            std::string timestamp = timeStream.str();
-            std::string full_log = prefix + ": [" + timestamp + "]" + "[" + file.filename().u8string() + ":" + std::string(func) + "] " + message;
-            std::string full_log_colour = color_code + prefix + "\033[0m" + ": [" + timestamp + "]" + "[" + file.filename().u8string() + ":" + std::string(func) + "] " + message;
-
-            if (log_file.is_open()) {
-                log_file << full_log << std::endl;  
-            }
-            SDL_Log("%s", full_log_colour.c_str());
-        }
-
-        bool set_logfile(const std::filesystem::path& filename) {
-            const std::string filename_str = filename.u8string();
-            SDL_RemovePath(filename_str.c_str());
-            log_file.open(filename, std::ios::out | std::ios::app);
-            if (!log_file.is_open()) {
-                SDL_Log("\033[31mERROR\033[0m: Could not open log file: %s", filename_str.c_str());
-                return false;
-            }
-            log_file << "--- Cleared and Set log file to " << filename_str << " ---"<< std::endl;
-            return true;
-        }
-
-    private:
-        std::ofstream log_file;
-        std::chrono::steady_clock::time_point start_time;
-        std::chrono::steady_clock::time_point previous_time;
+inline void internal_log(int log_level, const std::string& message) {
+    if (log_level >= level_string_size || log_level >= colour_code_size)
+        return;
+    SDL_Log("%s", (std::string(colour_code[log_level])+std::string(level_string[log_level])+"\033[0m "+message).c_str());
+    if (log_stream.is_open())
+        log_stream << std::string(level_string[log_level])+" "+message << std::endl;  
 };
 
-inline Logger LOGGER;
-#define LOG(level, format, ...) LOGGER.log(__FILE__, __func__, level, format, ##__VA_ARGS__)
+inline void cpp_log(const std::filesystem::path& file, const std::string& /*func*/, int line, LogLevel log_level, const char* format, ...) {
+    std::ostringstream oss;
+        va_list args;
+        va_start(args, format);
+        char buffer[256];
+        vsnprintf(buffer, sizeof(buffer), format, args);
+        va_end(args);
+    oss << buffer;
+    const std::string message = oss.str();
+    internal_log(static_cast<int>(log_level), std::string("[")+file.filename().u8string()+":"+std::to_string(line)+"] "+message);
+}
 
-#endif
+#define LOG(level, format, ...) cpp_log(__FILE__, __func__, __LINE__, level, format, ##__VA_ARGS__)

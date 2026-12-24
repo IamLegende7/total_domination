@@ -22,7 +22,7 @@ class Player {
         Player(Map* map, const std::string& name, const SDL_Color& colour = {255, 0, 0, 255});
         ~Player();
 
-        int* get_resource(const std::string& resource_id, bool suppress_logs=false);
+        int get_resource(const std::string& resource_id, bool suppress_logs=false);
         bool set_resource(const std::string& resource_id, const int& count);
 };
 

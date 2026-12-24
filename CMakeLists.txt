@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 4.0)
 
 option(PROFILING                         "Enable gprof profiling"                                                           OFF)
+option(ADDRESS_SANITIZER                 "Compile with AddressSanitizer"                                                    OFF)
 set(   OS "linux-gnu"       CACHE STRING "OS to compile for (from GNU/Linux). ['linux-gnu', 'linux-android', 'windows']"       )
 set(   ANDROID_VERSION "17" CACHE STRING "Android version to use. Default: '17'"                                               )
 option(DEDICATED_SERVER                  "Compile the dedicated server aswell. You will need it for singleplayer."          ON )
@@ -127,44 +128,51 @@ elseif(USING_WINDOWS)
 endif()
 
 if(NOT RELEASE)
-    set(GCC_FLAGS -g -O0 -Wall -Wextra)
+    set(GCC_COMPILE_FLAGS -g -O0 -Wall -Wextra)
+    set(GCC_LINK_FLAGS -g)
     if (PROFILING)
-        list(APPEND GCC_FLAGS -pg)
+        list(APPEND GCC_COMPILE_FLAGS -pg)
+        list(APPEND GCC_LINK_FLAGS -pg)
+    endif()
+    if (ADDRESS_SANITIZER)
+        list(APPEND GCC_COMPILE_FLAGS -fsanitize=address -fno-omit-frame-pointer)
+        list(APPEND GCC_LINK_FLAGS -fsanitize=address)
     endif()
 else()
-    set(GCC_FLAGS -g -O3 -Wall -Wextra)
+    set(GCC_COMPILE_FLAGS -g -O3 -Wall -Wextra)
+    set(GCC_LINK_FLAGS -g)
 endif()
 
 if(NOT USING_ANDROID)
     target_compile_options(
         common PRIVATE
-            ${GCC_FLAGS}
+            ${GCC_COMPILE_FLAGS}
     )
 
     target_link_options(
         common PRIVATE 
-	        ${GCC_FLAGS}
+	        ${GCC_LINK_FLAGS}
     )
 
     target_compile_options(
         total_domination PRIVATE
-            ${GCC_FLAGS}
+            ${GCC_COMPILE_FLAGS}
     )
 
     target_link_options(
         total_domination PRIVATE 
-	        ${GCC_FLAGS}
+	        ${GCC_LINK_FLAGS}
     )
 
     if(DEDICATED_SERVER)
         target_compile_options(
             dedicated_server PRIVATE
-                ${GCC_FLAGS}
+                ${GCC_COMPILE_FLAGS}
         )
 
         target_link_options(
             dedicated_server PRIVATE 
-	            ${GCC_FLAGS}
+	            ${GCC_LINK_FLAGS}
         )
     endif()
 endif()
@@ -324,11 +332,40 @@ else()
 endif()
 add_subdirectory(lib/simpleini EXCLUDE_FROM_ALL)
 
+file(GLOB LUA_SOURCES CONFIGURE_DEPENDS
+    "${ROOT_DIR}/lib/lua/*.c"
+)
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|onelua)\\.c$")
+add_library(lua STATIC ${LUA_SOURCES})
+target_include_directories(lua PUBLIC
+    "${CMAKE_SOURCE_DIR}/lib/lua"
+)
+set_target_properties(lua PROPERTIES
+    C_STANDARD 99
+    C_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
+)
+add_library(Lua::Lua ALIAS lua)
+
+
+add_library(sol3 INTERFACE)
+target_compile_definitions(sol3 INTERFACE
+    SOL_NO_LUA_HPP=1
+)
+target_include_directories(sol3 SYSTEM INTERFACE
+    "${ROOT_DIR}/lib/sol2/include"
+)
+target_link_libraries(sol3 INTERFACE
+    Lua::Lua
+)
+
+
 target_link_libraries(
     common PUBLIC
         SDL3::SDL3
 	    SDL3_net::SDL3_net
 	    SimpleIni::SimpleIni
+        sol3
 )
 target_include_directories(
     common PUBLIC
