@@ -10,9 +10,6 @@
 [submodule "lib/SDL_shadercross"]
 	path = lib/SDL_shadercross
 	url = https://github.com/libsdl-org/SDL_shadercross.git
-[submodule "lib/simpleini"]
-	path = lib/simpleini
-	url = https://github.com/brofield/simpleini
 [submodule "lib/rapidjson"]
 	path = lib/rapidjson
 	url = https://github.com/Tencent/rapidjson
@@ -29,3 +26,6 @@
 	path = lib/lua
 	url = https://github.com/lua/lua.git
 	branch = v5.4
+[submodule "lib/toml11"]
+	path = lib/toml11
+	url = https://github.com/ToruNiina/toml11.git
