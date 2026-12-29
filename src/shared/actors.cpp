@@ -58,7 +58,7 @@ bool ActorHandler::load_actor(const std::string& id) {
     const std::string sprite_id = id+"@"+std::to_string(player->number);
     if (std::find(map->actor_ids.begin(), map->actor_ids.end(), sprite_id) == map->actor_ids.end())
         map->actor_ids.push_back(sprite_id);
-    Actor actor = {
+    Actor actor{
         id,
         actor_json["name"].GetString(),
         actor_json["type"].GetString(),
@@ -83,6 +83,14 @@ bool ActorHandler::load_actor(const std::string& id) {
         else
             actor.defence_value = actor_json["defence_value"].GetInt();
     }
+
+    FunctionCall default_fun_call;
+    default_fun_call.args.clear();
+    default_fun_call.id = ModFunctionID{"td:spawn_actor"};
+    default_fun_call.args.push_back(FunctionCallArgument{id});
+    default_fun_call.args.push_back(FunctionCallArgument{static_cast<int>(player->number)});
+    actor.functions[FunctionCallEvent::ActorSpawn].push_back(default_fun_call);
+
     rapidjson::Value& code_json = actor_json["code"];
     for (rapidjson::Value::ConstMemberIterator itr = code_json.MemberBegin(); itr != code_json.MemberEnd(); ++itr) {
         if (!itr->name.IsString()) {
@@ -105,6 +113,7 @@ bool ActorHandler::load_actor(const std::string& id) {
             event = FunctionCallEvent::ActorRound;
         if (event == FunctionCallEvent::None)
             continue;
+        actor.functions[event].clear();
         FunctionCall fun_call;
         for (rapidjson::SizeType i = 0; i < itr->value.Size(); i++) {
             fun_call.args.clear();
@@ -117,6 +126,10 @@ bool ActorHandler::load_actor(const std::string& id) {
                 continue;
             }
             fun_call.id = ModFunctionID{itr->value[i]["function"].GetString()};
+            if (event == FunctionCallEvent::ActorSpawn) {
+                fun_call.args.push_back(FunctionCallArgument{id});
+                fun_call.args.push_back(FunctionCallArgument{static_cast<int>(player->number)});
+            }
             fun_call.load_args(itr->value[i]["arguments"]);
             actor.functions[event].push_back(fun_call);
         }
@@ -137,27 +150,51 @@ Actor* ActorHandler::get_actor(const std::string& id, bool suppress_logs) {
     return nullptr;
 }
 
-ActorInstance* ActorHandler::spawn_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied) {
-    MapTile* tile = map->get_tile(coords);
-    if (tile == nullptr) {
-        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: tile does not exist.", id.c_str(), coords.x, coords.y);
-        return nullptr;
-    }
-    if ((tile->actors.size() != 0) && !ignore_occupied) {
-        LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: an instance already exists at that tile.", id.c_str(), coords.x, coords.y);
-        return nullptr;
-    }
+bool ActorHandler::spawn_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied) {
     Actor* parent = get_actor(id, true);
     if (!parent) {
         if (!load_actor(id)) {
             LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: could not add actor.", id.c_str(), coords.x, coords.y);
-            return nullptr;
+            return false;
         }
-        parent = get_actor(id);
+        parent = get_actor(id, false);
         if (!parent) {
             LOG(LogLevel::Warning, "Could not spawn instance of actor \"%s\" at %d %d: parent not loaded.", id.c_str(), coords.x, coords.y);
-            return nullptr;
+            return false;
         }
+    }
+    for (FunctionCall call : parent->functions[FunctionCallEvent::ActorSpawn]) {
+        call.args.push_back(FunctionCallArgument{static_cast<int>(coords.x)});
+        call.args.push_back(FunctionCallArgument{static_cast<int>(coords.y)});
+        call.args.push_back(FunctionCallArgument{ignore_occupied});
+        MOD_SERVER->execute(call);
+    }
+    return true;
+}
+
+bool ActorHandler::spawn_actor(Uint8 id_index, const TileCoords& coords, const bool ignore_occupied) {
+    if (id_index >= map->actor_ids.size()) {
+        LOG(LogLevel::Warning, "Could not spawn instance of actor (index %d) at %d %d: id index (%d) out of bounds (%zu).", id_index, coords.x, coords.y, id_index, map->actor_ids.size());
+        return false;
+    }
+    const std::string id = map->actor_ids[id_index];
+    return spawn_actor(id, coords, ignore_occupied);
+}
+
+ActorInstance* ActorHandler::construct_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied) {
+    MapTile* tile = map->get_tile(coords);
+    if (tile == nullptr) {
+        LOG(LogLevel::Warning, "Could not construct instance of actor \"%s\" at %d %d: tile does not exist.", id.c_str(), coords.x, coords.y);
+        return nullptr;
+    }
+    if ((tile->actors.size() != 0) && !ignore_occupied) {
+        LOG(LogLevel::Warning, "Could not construct instance of actor \"%s\" at %d %d: an instance already exists at that tile.", id.c_str(), coords.x, coords.y);
+        return nullptr;
+    }
+    Actor* parent = get_actor(id, false);
+    if (!parent) {
+        LOG(LogLevel::Warning, "Could not construct instance of actor \"%s\" at %d %d: parent does not exist.", id.c_str(), coords.x, coords.y);
+        return nullptr;
     }
     ActorInstance instance = {
         UUID4(),
@@ -173,25 +210,8 @@ ActorInstance* ActorHandler::spawn_actor(const std::string& id, const TileCoords
     instances.push_back(instance);
     tile->actors.push_back(&instances.back());
 
-    size_t before = instances.size();
-    for (FunctionCall call : instances.back().parent->functions[FunctionCallEvent::ActorSpawn]) {
-        call.args.insert(call.args.begin(), FunctionCallArgument{instances.back().uuid.str()});
-        MOD_SERVER->execute(call);
-    }
-
-    LOG(LogLevel::Debug, "Spawned instance of \"%s\" at %d %d. Length is now: %d; Length of tile->actors: %d", id.c_str(), coords.x, coords.y, instances.size(), tile->actors.size());
-    if (instances.size() != before)
-        return nullptr;
+    LOG(LogLevel::Debug, "Constructed instance of \"%s\" at %d %d. Length is now: %d; Length of tile->actors: %d", id.c_str(), coords.x, coords.y, instances.size(), tile->actors.size());
     return &instances.back();
-}
-
-ActorInstance* ActorHandler::spawn_actor(Uint8 id_index, const TileCoords& coords, const bool ignore_occupied) {
-    if (id_index >= map->actor_ids.size()) {
-        LOG(LogLevel::Warning, "Could not spawn instance of actor (index %d) at %d %d: id index (%d) out of bounds (%zu).", id_index, coords.x, coords.y, id_index, map->actor_ids.size());
-        return nullptr;
-    }
-    const std::string id = map->actor_ids[id_index];
-    return spawn_actor(id, coords, ignore_occupied);
 }
 
 bool ActorHandler::delete_instance(const UUID4& uuid) {

@@ -10,7 +10,7 @@
         "td:wood": 2
     },
     "code": {
-        "round": [
+        "ActorRound": [
             {
                 "function": "td:produce_item",
                 "arguments": ["td:wood"]
@@ -19,10 +19,6 @@
                 "function": "td:produce_item",
                 "arguments": ["td:wood"]
             }
-        ],
-        "spawn": [{
-            "function": "td:remove_forest_tile",
-            "arguments": []
-        }]
+        ]
     }
 }

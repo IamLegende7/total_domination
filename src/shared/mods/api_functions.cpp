@@ -118,15 +118,25 @@ namespace ModAPI {
         return -1;
     };
 
-    int actor_spawn(const std::string& actor_id, int owner, int row, int col) {
+    int actor_spawn(const std::string& actor_id, int owner, int row, int col, bool ignore_occupied) {
         if (owner >= static_cast<int>(MAIN_MAP->players.size())) {
             LOG(LogLevel::Warning, "Could not spawn actor \"%s\" with owner player %d: player num out of bounds (%zu)", actor_id.c_str(), owner, MAIN_MAP->players.size());
             return 1;
         }
-        if (!MAIN_MAP->players[owner]->actor_handler->spawn_actor(actor_id, TileCoords{static_cast<Uint32>(row), static_cast<Uint32>(col)}, false))
+        if (!MAIN_MAP->players[owner]->actor_handler->spawn_actor(actor_id, TileCoords{static_cast<Uint32>(row), static_cast<Uint32>(col)}, ignore_occupied))
             return 1;
         return 0;
     };
+
+    int actor_construct(const std::string& actor_id, int owner, int row, int col, bool ignore_occupied) {
+        if (owner >= static_cast<int>(MAIN_MAP->players.size())) {
+            LOG(LogLevel::Warning, "Could not construct actor \"%s\" with owner player %d: player num out of bounds (%zu)", actor_id.c_str(), owner, MAIN_MAP->players.size());
+            return 1;
+        }
+        if (!MAIN_MAP->players[owner]->actor_handler->construct_actor(actor_id, TileCoords{static_cast<Uint32>(row), static_cast<Uint32>(col)}, ignore_occupied))
+            return 1;
+        return 0;
+    }
 
     int actor_delete(const std::string& instance_uuid) {
         ActorInstance* instance = nullptr;

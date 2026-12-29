@@ -113,7 +113,8 @@ namespace ModAPI {
 
     std::tuple<int, int> actor_get_pos(const std::string& instance_uuid);
     int actor_get_owner(const std::string& instance_uuid);
-    int actor_spawn(const std::string& actor_id, int owner, int row, int col);
+    int actor_spawn(const std::string& actor_id, int owner, int row, int col, bool ignore_occupied);
+    int actor_construct(const std::string& actor_id, int owner, int row, int col, bool ignore_occupied);
     int actor_delete(const std::string& instance_uuid);
 };
 

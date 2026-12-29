@@ -90,6 +90,7 @@ Mod::Mod(sol::state& lua, const std::filesystem::path& path): path(path) {
     actor.set_function("get_pos", ModAPI::actor_get_pos);
     actor.set_function("get_owner", ModAPI::actor_get_owner);
     actor.set_function("spawn", ModAPI::actor_spawn);
+    actor.set_function("construct", ModAPI::actor_construct);
     actor.set_function("delete", ModAPI::actor_delete);
     api["actor"] = actor;
 

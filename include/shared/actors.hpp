@@ -56,8 +56,9 @@ class ActorHandler {
         Actor* get_actor(const std::string& id, bool suppress_logs=false);
 
         // ActorInstances
-        ActorInstance* spawn_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied=false);
-        ActorInstance* spawn_actor(Uint8 id_index,        const TileCoords& coords, const bool ignore_occupied=false);
+        bool spawn_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied=false);               // These two functions execute the "ActorSpawn" function call(s)
+        bool spawn_actor(Uint8 id_index,        const TileCoords& coords, const bool ignore_occupied=false);
+        ActorInstance* construct_actor(const std::string& id, const TileCoords& coords, const bool ignore_occupied=false); // The underlying function that actually builds the instance
         bool delete_instance(const UUID4& uuid);
         ActorInstance* get_instance(const UUID4& uuid, bool suppress_logs=false);
         int get_instance_index(const UUID4& uuid, bool suppress_logs=true);
