@@ -182,7 +182,9 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     // Mod Server //
     LOG(LogLevel::Info, "Starting ModServer..");
     MOD_SERVER = new ModServer();
-    MOD_SERVER->load(LOCATIONS.Mods.mod_dir.get<std::filesystem::path>()/"td"); // TODO: do through setting
+    for (Setting& mod : SETTINGS.ModServer.mods.get<std::vector<Setting>>()) {
+        MOD_SERVER->load(LOCATIONS.Mods.mod_dir.get<std::filesystem::path>()/mod.get<std::string>());
+    }
 
     // Loading UI
     // TODO: Use config files / make this editable by mods
