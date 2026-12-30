@@ -330,7 +330,7 @@ else()
         find_package(SDL3_shadercross CONFIG REQUIRED)
     endif()
 endif()
-add_subdirectory(lib/simpleini EXCLUDE_FROM_ALL)
+add_subdirectory(lib/toml11 EXCLUDE_FROM_ALL)
 
 file(GLOB LUA_SOURCES CONFIGURE_DEPENDS
     "${ROOT_DIR}/lib/lua/*.c"
@@ -364,7 +364,7 @@ target_link_libraries(
     common PUBLIC
         SDL3::SDL3
 	    SDL3_net::SDL3_net
-	    SimpleIni::SimpleIni
+	    toml11::toml11
         sol3
 )
 target_include_directories(

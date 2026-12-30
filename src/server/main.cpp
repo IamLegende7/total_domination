@@ -10,7 +10,7 @@
 
 SDL_AppResult SDL_AppInit(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     // LOGGER //
-    set_logfile(LOCATIONS["log_dir"].get<std::filesystem::path>() / "server.log"); // Logger function has its own error handling
+    set_logfile(LOCATIONS.Logging.log_dir.get<std::filesystem::path>() / "server.log"); // Logger function has its own error handling
 
     LOG(LogLevel::Info, "Hello World from TDServer!");
     return SDL_APP_CONTINUE;

@@ -267,7 +267,7 @@ namespace Widgets {
             return false;
         }
 
-        if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+        if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
             static std::vector<MapTile*> tiles;
             static WindowCoords old_view_xy{0, 0};
             static WindowCoords old_view_wh{0, 0};

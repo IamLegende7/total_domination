@@ -48,7 +48,7 @@ namespace ModAPI {
             LOG(LogLevel::Warning, "Could not load registry file \"%s\": does not exist", path_obj.u8string().c_str());
             return 1;
         }
-        if (!MOD_SERVER->check_path(LOCATIONS["cwd"].get<std::filesystem::path>(), path_obj)) {
+        if (!MOD_SERVER->check_path(LOCATIONS.cwd.get<std::filesystem::path>(), path_obj)) {
             LOG(LogLevel::Warning, "Could not load registry file \"%s\": path not allowed by sandbox.", path_obj.u8string().c_str());
             return 1;
         }

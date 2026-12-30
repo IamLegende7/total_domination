@@ -24,6 +24,7 @@
 #include "main.hpp"
 #include "map.hpp"
 #include "registry.hpp"
+#include "status.hpp"
 #include "inputs/inputs.hpp"
 #include "agents.hpp"
 #include "mods/mods.hpp"
@@ -36,13 +37,14 @@
 #include "settings/debug.hpp"
 #include "settings/main.hpp"
 #include "settings/render.hpp"
+
 #include "renderring/shaders.hpp"
 
 bool load_settings() {
-    init_locations_settings(std::filesystem::path(SDL_GetCurrentDirectory()) / std::filesystem::path("data/config/locations.ini")); /* Not really ideal */
-    init_debug_settings(LOCATIONS["config_dir"].get<std::filesystem::path>() / "debug.ini");
-    init_main_settings(LOCATIONS["config_dir"].get<std::filesystem::path>() / "main.ini");
-    init_render_settings(LOCATIONS["config_dir"].get<std::filesystem::path>() / "render.ini");
+    LOCATIONS.init(std::filesystem::path(SDL_GetCurrentDirectory()) / std::filesystem::path("data/config/locations.toml")); /* Not really ideal */
+    DEBUG.init(replace_locations(LOCATIONS.MainDirs.config_dir.get<std::filesystem::path>() / "debug.toml"));
+    SETTINGS.init(replace_locations(LOCATIONS.MainDirs.config_dir.get<std::filesystem::path>() / "main.toml"));
+    RENDER_SETTINGS.init(replace_locations(LOCATIONS.MainDirs.config_dir.get<std::filesystem::path>() / "render.toml"));
     return true;
 }
 
@@ -71,7 +73,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     load_settings();
 
     // LOGGER //
-    set_logfile(LOCATIONS["log_file"].get<std::filesystem::path>());
+    set_logfile(LOCATIONS.Logging.log_file.get<std::filesystem::path>());
 
     // SDL //
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
@@ -93,7 +95,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     }
 
     // SDL_shadercross init //
-    if (RENDER_SETTINGS["online_shaders"].get<bool>()) {
+    if (RENDER_SETTINGS.Shaders.online_shaders.get<bool>()) {
         LOG(LogLevel::Info, "Initializing SDL_shadercross..");
         if (!SDL_ShaderCross_Init()) {
             LOG(LogLevel::Error, "SDL_ShaderCross_Init failed: %s", SDL_GetError());
@@ -114,12 +116,12 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
         return SDL_APP_FAILURE;
     }
 
-    if ((RENDER_SETTINGS["render_mode"].get<int>() > 2) || (RENDER_SETTINGS["render_mode"].get<int>() < 1)) {
-        LOG(LogLevel::Critical, "Invalid render_mode \"%d\".", RENDER_SETTINGS["render_mode"].get<int>());
+    if ((RENDER_SETTINGS.Misc.render_mode.get<int>() > 2) || (RENDER_SETTINGS.Misc.render_mode.get<int>() < 1)) {
+        LOG(LogLevel::Critical, "Invalid render_mode \"%d\".", RENDER_SETTINGS.Misc.render_mode.get<int>());
         return SDL_APP_FAILURE;
     }
 
-    if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+    if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
         // RENDERER //
         LOG(LogLevel::Info, "Creating Renderer..");
         RENDERER = SDL_CreateRenderer(WINDOW, SDL_GPU_RENDERER);
@@ -127,24 +129,24 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
             LOG(LogLevel::Error, "Renderer could not be created: %s", SDL_GetError());
             LOG(LogLevel::Warning, "Falling back to software renderer..");
             STATUS_FORCED_RENDERMODE = 2;
-            RENDER_SETTINGS["render_mode"].set<int>(2);
+            RENDER_SETTINGS.Misc.render_mode.set<int>(2);
         }
 
         // VSYNC //
-        if (RENDER_SETTINGS["vsync"].get<bool>()) {
+        if (RENDER_SETTINGS.Misc.vsync.get<bool>()) {
             LOG(LogLevel::Info, "Enabling VSync..");
             if (!SDL_SetRenderVSync(RENDERER, 1)) {
                 LOG(LogLevel::Error, "VSync could not be enabled: %s", SDL_GetError());
             }
         }
     }
-    if (RENDER_SETTINGS["render_mode"].get<int>() == 2) { // TODO
+    if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 2) { // TODO
         LOG(LogLevel::Critical, "Software Renderer not implemented!");
         return SDL_APP_FAILURE;
     }
 
     // SOFTWARE RENDERRING WARNING //
-    if (RENDER_SETTINGS["render_mode"].get<int>() == 2) {
+    if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 2) {
         LOG(LogLevel::Warning, "Using software renderring");
     }
 
@@ -156,7 +158,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     MAIN_RENDER_AGENT = new RenderAgent(RENDERER);
 
     // Window icon //
-    std::filesystem::path icon_path = LOCATIONS["resource_dir"].get<std::filesystem::path>() / "icons/icon.png";
+    std::filesystem::path icon_path = LOCATIONS.MainDirs.resource_dir.get<std::filesystem::path>() / "icons/icon.png";
     const std::string icon_path_str = icon_path.u8string();
     LOG(LogLevel::Debug, "icon_path: \"%s\"", icon_path_str.c_str());
     SDL_Surface* icon = IMG_Load(icon_path_str.c_str());
@@ -168,11 +170,11 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     INPUTS = new InputHandler();
 
     // Shader loading //
-    CURRENT_RENDER_STATE = set_render_state(RENDERER, RENDER_SETTINGS["shader"].get<std::filesystem::path>(), RENDER_STATES);
+    CURRENT_RENDER_STATE = set_render_state(RENDERER, RENDER_SETTINGS.Shaders.shader.get<std::filesystem::path>(), RENDER_STATES);
 
     // TTF font loading //
     LOG(LogLevel::Info, "Loading Fonts..");
-    MAIN_RENDER_AGENT->add_font("def_font", SETTINGS["font"].get<std::filesystem::path>(), SETTINGS["font_size"].get<float>());
+    MAIN_RENDER_AGENT->add_font("def_font", RENDER_SETTINGS.Misc.font.get<std::filesystem::path>(), RENDER_SETTINGS.Misc.font_size.get<float>());
 
     // Seeding SDL_rand
     SDL_srand(0);
@@ -180,7 +182,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     // Mod Server //
     LOG(LogLevel::Info, "Starting ModServer..");
     MOD_SERVER = new ModServer();
-    MOD_SERVER->load(LOCATIONS["mod_dir"].get<std::filesystem::path>()/"td"); // TODO: do through setting
+    MOD_SERVER->load(LOCATIONS.Mods.mod_dir.get<std::filesystem::path>()/"td"); // TODO: do through setting
 
     // Loading UI
     // TODO: Use config files / make this editable by mods
@@ -193,15 +195,14 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
 
     // TESTS //
     if (
-        DEBUG["test_mod_server"].get<bool>() ||
-        DEBUG["test_logger"].get<bool>() ||
-        DEBUG["print_locations"].get<bool>() ||
-        DEBUG["test_iff"].get<bool>()
+        DEBUG.Tests.test_mod_server.get<bool>() ||
+        DEBUG.Tests.test_logger.get<bool>() ||
+        DEBUG.Tests.test_iff.get<bool>()
     )
     {
         LOG(LogLevel::Info, "Running tests..");
         
-        if (DEBUG["test_mod_server"].get<bool>()) {
+        if (DEBUG.Tests.test_mod_server.get<bool>()) {
             ModFunctionResponse response = MOD_SERVER->execute(ModFunctionID("td", "test_status"));
             if (response.get_status() == 0) {
                 LOG(LogLevel::Info, "Mod server reports: code %d", response.get_status());
@@ -211,7 +212,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
             }
         }
 
-        if (DEBUG["test_logger"].get<bool>()) {
+        if (DEBUG.Tests.test_logger.get<bool>()) {
             LOG(LogLevel::Debug,    "Testing Logger");
             LOG(LogLevel::Info,     "Testing Logger");
             LOG(LogLevel::Warning,  "Testing Logger");
@@ -220,14 +221,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
             MOD_SERVER->execute(ModFunctionID("td", "test_logger"));
         }
 
-        if (DEBUG["print_locations"].get<bool>()) {
-            for (auto& [key, setting] : LOCATIONS) {
-                std::string current_value_str = setting.get<std::filesystem::path>().u8string();
-                LOG(LogLevel::Debug, "%s: \"%s\"", key.c_str(), current_value_str.c_str());
-            }
-        }
-
-        if (DEBUG["test_iff"].get<bool>()) {
+        if (DEBUG.Tests.test_iff.get<bool>()) {
             IFF_File file(std::filesystem::path("test.dat"));
             file.write_char4("FORM");
             file.move(0);
@@ -259,16 +253,16 @@ std::filesystem::path crash_handler() {
     delete current_time;
     delete current_date_time;
 
-    std::string log_crash_dir_str = LOCATIONS["log_crash_dir"].get<std::filesystem::path>().u8string();
+    std::string log_crash_dir_str = LOCATIONS.Logging.log_crash_dir.get<std::filesystem::path>().u8string();
     if (!SDL_GetPathInfo(log_crash_dir_str.c_str(), NULL)) {
         if (!SDL_CreateDirectory(log_crash_dir_str.c_str())) {
             LOG(LogLevel::Error, "Could not create the crash-log directory %s: %s", log_crash_dir_str.c_str(), SDL_GetError());
-            return LOCATIONS["log_file"].get<std::filesystem::path>();
+            return LOCATIONS.Logging.log_file.get<std::filesystem::path>();
         }
     }
-    std::filesystem::path new_file_path = LOCATIONS["log_crash_dir"].get<std::filesystem::path>() / crash_file_name;
+    std::filesystem::path new_file_path = LOCATIONS.Logging.log_crash_dir.get<std::filesystem::path>() / crash_file_name;
     std::string new_file_path_str = new_file_path.u8string();
-    std::string log_file_path_str = LOCATIONS["log_file"].get<std::filesystem::path>().u8string();
+    std::string log_file_path_str = LOCATIONS.Logging.log_file.get<std::filesystem::path>().u8string();
     if (!SDL_CopyFile(log_file_path_str.c_str(), new_file_path_str.c_str())) {
         LOG(LogLevel::Error, "Could not copy %s to %s: %s", log_file_path_str.c_str(), new_file_path_str.c_str(), SDL_GetError());
         return log_file_path_str;

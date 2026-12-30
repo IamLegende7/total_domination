@@ -1,15 +1,18 @@
 [Misc]
 # The render Mode to use: 0=SDL_GPU (DEPRECATED & UNSUPPORTED); 1=SDL_Renderer; 2=Software(=no GPU, all done on the CPU side)
-render_mode=1
+render_mode = 1
 # The name of the GPU driver
-gpu_driver=vulkan
+gpu_driver = "vulkan"
 # How big the default Texture atlas should be. A bigger atlas at the beginning might sort many Textures better, but with only a few, it might leave a lot of empty space
-texture_atlas_size=0
-vsync=true
+texture_atlas_size = 0
+vsync = true
 # Final resolution = max / this setting
-resolution=2
+resolution = 2
+
+font = "$resource_dir$/fonts/RobotoMono-Regular.ttf"
+font_size = 25.0
 
 [Shaders]
 #shader=$resource_dir$/shaders/CRT.frag.hlsl
-shader=none
-online_shaders=true
+shader = "none"
+online_shaders = true

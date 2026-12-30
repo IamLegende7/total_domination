@@ -27,13 +27,14 @@
 #include "settings/debug.hpp"
 #include "settings/main.hpp"
 #include "settings/render.hpp"
+#include "settings/locations.hpp"
 
 
 SDL_AppResult SDL_AppIterate(void* /*appState*/) {
     static Uint32 last_time = SDL_GetTicks();
-    static int ms_per_tick = 1000 / SETTINGS["tick_rate"].get<int>();
-    static int ms_per_frame = 1000 / SETTINGS["max_frame_rate"].get<int>();
-    static int ms_per_animation_frame = 1000 / SETTINGS["animation_frame_rate"].get<int>();
+    static int ms_per_tick = 1000 / SETTINGS.Ticking.tick_rate.get<int>();
+    static int ms_per_frame = 1000 / SETTINGS.Ticking.max_frame_rate.get<int>();
+    static int ms_per_animation_frame = 1000 / SETTINGS.Ticking.animation_frame_rate.get<int>();
     static int accumulator_tick = 0;
     static int accumulator_animation_frame = 0;
     static int tick_count = 0; // Counting ticks/frames each second for FPS/tick rate calulations
@@ -59,7 +60,7 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
         ACTUAL_TICK_RATE = (tick_count*1000.0f / elapsed_time_tick_rate);
         //LOG(LogLevel::Debug, "TPS is %d: %d*1000 / %d",
         //    (int)(std::round(ACTUAL_TICK_RATE-0.5)), tick_count, elapsed_time_tick_rate);
-        if (DEBUG["show_tps"].get<bool>()) {
+        if (DEBUG.HUD.show_tps.get<bool>()) {
             if (last_tick_rate != ACTUAL_TICK_RATE) {
                 Widgets::Text* tps_text = dynamic_cast<Widgets::Text*>(MAIN_RENDER_AGENT->get_widget("widget:combat:tps_view"));
                 if (tps_text != nullptr)
@@ -75,7 +76,7 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
         ACTUAL_FRAME_RATE = (frame_count*1000.0f / elapsed_time_frame_rate);
         //LOG(LogLevel::Debug, "FPS is %d: %d*1000 / %d",
         //    (int)(std::round(ACTUAL_FRAME_RATE-0.5)), frame_count, elapsed_time_frame_rate);
-        if (DEBUG["show_fps"].get<bool>()) {
+        if (DEBUG.HUD.show_fps.get<bool>()) {
             if (last_frame_rate != ACTUAL_FRAME_RATE) {
                 Widgets::Text* fps_text = dynamic_cast<Widgets::Text*>(MAIN_RENDER_AGENT->get_widget("widget:combat:fps_view"));
                 if (fps_text != nullptr)
@@ -88,10 +89,8 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
 
     // Processing
     while (accumulator_tick >= ms_per_tick) {
-        if (DEBUG["all_debug_logs"].get<bool>()) LOG(LogLevel::Debug, "Current tick = %d", TICKS);
-
         if (MODE == 0) {
-            const std::string force_load_map_str = DEBUG["force_load_map"].get<std::filesystem::path>().u8string();
+            const std::string force_load_map_str = DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>().u8string();
             if (force_load_map_str == "none") {
                 // Main Menu UI logic
             } else {
@@ -103,7 +102,7 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
                 }
                 root_widget->set_zoom(5);
 
-                MAIN_MAP = new Map(DEBUG["force_load_map"].get<std::filesystem::path>());
+                MAIN_MAP = new Map(DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>());
                 static_cast<Widgets::MapView*>(MAIN_RENDER_AGENT->get_widget("widget:combat:map_view"))->set_map(MAIN_MAP);
 
                 MAIN_MAP->players.push_back(std::make_unique<Player>(MAIN_MAP, "Developer",                   SDL_Color{0, 255, 255, 255}));
@@ -112,7 +111,7 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
                 THIS_PLAYER = 0;
                 
                 //-// MAP LOADING //-//
-                LOG(LogLevel::Info, "Loading map \"%s\"", replace_locations(DEBUG["force_load_map"].get<std::filesystem::path>()).u8string().c_str());
+                LOG(LogLevel::Info, "Loading map \"%s\"", replace_locations(DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>()).u8string().c_str());
                 Uint64 load_start_time = SDL_GetPerformanceCounter();
                 Uint64 preformance_frequency = SDL_GetPerformanceFrequency();
 
@@ -120,13 +119,13 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
 
                 // Load Initial chunks
                 std::vector<ChunkCoords> initial_chunks;
-                if (SETTINGS["loading_type"].get<int>() == 0) {
+                if (SETTINGS.MapLoading.loading_type.get<int>() == 0) {
                     for (Uint32 y = 0; y < MAIN_MAP->rows; ++y) {
                         for (Uint32 x = 0; x < MAIN_MAP->cols; ++x) {
                             initial_chunks.push_back({x, y});
                         }
                     }
-                } else if (SETTINGS["loading_type"].get<int>() == 1) {
+                } else if (SETTINGS.MapLoading.loading_type.get<int>() == 1) {
 
                 }
                 MAIN_MAP->load_chunks(initial_chunks);
@@ -135,19 +134,19 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
                 double elapsed_ms = (elapsed_ticks / (double)preformance_frequency) * 1000.0;
                 LOG(LogLevel::Info, "Loaded Map \"%s\" in %f ms", MAIN_MAP->name.c_str(), elapsed_ms);
 
-                CAMERA.zoom = SETTINGS["initial_camera_zoom"].get<int>();
-                if (DEBUG["show_fps"].get<bool>()) {
+                CAMERA.zoom = SETTINGS.Input.initial_camera_zoom.get<int>();
+                if (DEBUG.HUD.show_fps.get<bool>()) {
                     Widgets::Text* fps_text = dynamic_cast<Widgets::Text*>(MAIN_RENDER_AGENT->get_widget("widget:combat:fps_view"));
                     if (fps_text)
                         fps_text->set_text("FPS: --", "def_font", {255, 255, 255, 255}, false);
                 }
-                if (DEBUG["show_tps"].get<bool>()) {
+                if (DEBUG.HUD.show_tps.get<bool>()) {
                     Widgets::Text* tps_text = dynamic_cast<Widgets::Text*>(MAIN_RENDER_AGENT->get_widget("widget:combat:tps_view"));
                     if (tps_text)
                         tps_text->set_text("TPS: --", "def_font", {255, 255, 255, 255}, false);
                 }
                 
-                if ((SETTINGS["input_mode"].get<int>() == 0) || (SETTINGS["input_mode"].get<int>() == 4)) {
+                if ((SETTINGS.Input.input_mode.get<int>() == 0) || (SETTINGS.Input.input_mode.get<int>() == 4)) {
                     MAIN_RENDER_AGENT->render(); // TODO: remove
                     // Change to palace actor pos
                     TILE_SELECTION = {0, 0};
@@ -167,8 +166,8 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
 
                 MODE = 1;
 
-                if (!std::filesystem::exists(replace_locations(DEBUG["force_load_map"].get<std::filesystem::path>().parent_path() / std::filesystem::path(DEBUG["force_load_map"].get<std::filesystem::path>().stem().u8string()+".iff"))))
-                    MAIN_MAP->save(DEBUG["force_load_map"].get<std::filesystem::path>().parent_path() / std::filesystem::path(DEBUG["force_load_map"].get<std::filesystem::path>().stem().u8string()+".iff"));
+                if (!std::filesystem::exists(replace_locations(DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>().parent_path() / std::filesystem::path(DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>().stem().u8string()+".iff"))))
+                    MAIN_MAP->save(DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>().parent_path() / std::filesystem::path(DEBUG.OverwritingUI.force_load_map.get<std::filesystem::path>().stem().u8string()+".iff"));
             }
         } else if (MODE == 1) {
             if (ROUND != last_round) {
@@ -190,7 +189,6 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
         CURRENT_ANIMATION_FRAME += 1;
         if (CURRENT_ANIMATION_FRAME >= animation_frames_count)
             CURRENT_ANIMATION_FRAME -= animation_frames_count;
-        if (DEBUG["all_debug_logs"].get<bool>()) LOG(LogLevel::Debug, "Current animation frame = %d", CURRENT_ANIMATION_FRAME);
         accumulator_animation_frame -= ms_per_animation_frame;
     }
 
@@ -219,15 +217,15 @@ SDL_AppResult SDL_AppEvent(void* /*appState*/, SDL_Event* event) {
     if (event->type == SDL_EVENT_WINDOW_RESIZED) {
         SCREEN_WIDTH = event->window.data1;
         SCREEN_HEIGHT = event->window.data2;
-        if (RENDER_SETTINGS["render_mode"].get<int>() == 1)
+        if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1)
             SDL_SetRenderViewport(RENDERER, NULL);
 
         if (CURRENT_RENDER_STATE == 1) {
             CRTEffectUniforms uniforms;
             SDL_zero(uniforms);
             LOG(LogLevel::Debug, "Window Width: %d, Height: %d", SCREEN_WIDTH, SCREEN_HEIGHT);
-            uniforms.texture_width = std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>());
-            uniforms.texture_height = std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>());
+            uniforms.texture_width = std::ceil(SCREEN_WIDTH/RENDER_SETTINGS.Misc.resolution.get<int>());
+            uniforms.texture_height = std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS.Misc.resolution.get<int>());
             if (!SDL_SetGPURenderStateFragmentUniforms(RENDER_STATES[CURRENT_RENDER_STATE].state, 0, &uniforms, sizeof(uniforms))) {
                 SDL_Log("Couldn't set uniform data: %s", SDL_GetError());
                 CURRENT_RENDER_STATE = 0;

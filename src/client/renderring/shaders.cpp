@@ -44,7 +44,7 @@ SDL_GPUShader* load_shader(SDL_GPUDevice *device, const std::filesystem::path& f
     const std::string filename_str = filename.u8string();
     LOG(LogLevel::Info, "Loading shader \"%s\"..", filename_str.c_str());
     SDL_GPUShader* shader;
-    if (RENDER_SETTINGS["online_shaders"].get<bool>()) { 
+    if (RENDER_SETTINGS.Shaders.online_shaders.get<bool>()) { 
         if (!STATUS_SHADERCROSS_LOADED) {
             LOG(LogLevel::Warning, "Could not load shader %s: SDL_shadercross not loaded.", filename_str.c_str());
             return nullptr;

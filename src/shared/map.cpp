@@ -389,8 +389,8 @@ bool Map::load_chunks(const std::vector<ChunkCoords>& chunk_positions) {
             return false;
         }
         LOG(LogLevel::Debug, "Loading tiles..");
-        if (SETTINGS["multithreading"].get<bool>()) {
-            const int configured_threads = SETTINGS["num_threads"].get<int>();
+        if (SETTINGS.Multithreading.multithreading.get<bool>()) {
+            const int configured_threads = SETTINGS.Multithreading.num_threads.get<int>();
             const size_t num_threads = (configured_threads == -1)
                 ? std::max(1u, std::thread::hardware_concurrency())
                 : (size_t)std::max(1, configured_threads);
@@ -438,8 +438,8 @@ bool Map::load_chunks(const std::vector<ChunkCoords>& chunk_positions) {
         rapidjson::Document map_json = open_json(path);
 
         LOG(LogLevel::Debug, "Loading tiles..");
-        if (SETTINGS["multithreading"].get<bool>()) {
-            const int configured_threads = SETTINGS["num_threads"].get<int>();
+        if (SETTINGS.Multithreading.multithreading.get<bool>()) {
+            const int configured_threads = SETTINGS.Multithreading.num_threads.get<int>();
             const size_t num_threads = (configured_threads == -1)
                 ? std::max(1u, std::thread::hardware_concurrency())
                 : (size_t)std::max(1, configured_threads);

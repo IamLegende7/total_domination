@@ -1,8 +1,3 @@
-[Misc]
-font=$resource_dir$/fonts/RobotoMono-Regular.ttf
-font_size=25.0
-initial_camera_zoom=10
-
 [MapLoading]
 # TODO: Implement
 # Types:
@@ -10,36 +5,37 @@ initial_camera_zoom=10
 #   - 1: forgetful      : 1. load the chunks arround the palaces 
 #                         2. slowly load the chunks in the background up to the render distance, centered on the currently selected chunk
 #                         3. forget chunks without any actors in them / in adjacent chunks outside of the render distance
-loading_type=0
+loading_type = 0
 # in chunks, -1 for infinite (= up to the borders of the map)
-render_distance=-1
+render_distance = -1
 
 [ModServer]
-# if "default" it uses the platform specific path to the executable shipped with the game
-python_executable=default
-mod_server_path=$resource_dir$/mod_server/server.py
+mods = [
+    "td"
+]
 
 [Ticking]
 # Frame rate to target (= frame limit)
-max_frame_rate=720
+max_frame_rate = 720
 # How many ticks should be executed every second
-tick_rate=30
+tick_rate = 30
 # How often the inputs are processed. Example: a value of 4 means that it will process every 4 ticks
-input_tick_rate=1
-animation_frame_rate=12
+input_tick_rate = 1
+animation_frame_rate = 12
 
 [Multithreading]
-multithreading=false
+multithreading = false
 # -1 for as many the os allows
-num_threads=-1
+num_threads = -1
 
 [Input]
 # 0=keyboard; 1=mouse; 2=mouse&keyboard; 3=touch; 4=gamepad; (5=pen; 6=joystick)
-input_mode=0
+input_mode = 0
 # How long the camera takes to move to the new position
-camera_speed=7
+camera_speed = 7
 # easier on the eyes:
-#camera_speed=0
+#camera_speed = 0
+initial_camera_zoom = 10
 # You can use something like https://www.cssportal.com/css-cubic-bezier-generator/ to generate a curve:
-camera_bezier_p1=0.42
-camera_bezier_p2=0.63
+camera_bezier_p1 = 0.42
+camera_bezier_p2 = 0.63

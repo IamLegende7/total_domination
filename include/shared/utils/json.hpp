@@ -51,15 +51,6 @@ inline rapidjson::Document open_json(const std::filesystem::path& filename) {
         document.SetObject();
     }
 
-    if (DEBUG["all_debug_logs"].get<bool>()) {
-        rapidjson::StringBuffer buffer;
-        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-        document.Accept(writer);
-
-        if (DEBUG["all_debug_logs"].get<bool>()) LOG(LogLevel::Debug, "Loaded Json %s:", filename_str.c_str());
-        std::cout << buffer.GetString() << std::endl;
-    }
-
     return document;
 }
 

@@ -31,7 +31,7 @@ bool update_selected_tile() {
     WindowCoords window_coords = selected_tile->coords.to_window_coords();
     window_coords.y -= texy*(selected_tile->height-1);
     MAIN_RENDER_AGENT->bezier("td:animation:camera", Animations::Bezier(&CAMERA.x, &CAMERA.y, window_coords.x, window_coords.y,
-        SETTINGS["camera_bezier_p1"].get<float>(), SETTINGS["camera_bezier_p2"].get<float>(), SETTINGS["camera_speed"].get<int>()));
+        SETTINGS.Input.camera_bezier_p1.get<float>(), SETTINGS.Input.camera_bezier_p2.get<float>(), SETTINGS.Input.camera_speed.get<int>()));
     return true;
 }
 

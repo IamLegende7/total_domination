@@ -31,7 +31,7 @@ bool Connection::recieve(const int max_size, Bytes& data) {
 
 Server::Server(Uint16 port) {
     if (port == 0)
-        port = static_cast<Uint16>(NETWORK_SETTINGS["port"].get<bool>());
+        port = static_cast<Uint16>(NETWORK_SETTINGS.Connection.port.get<bool>());
     server = NET_CreateServer(NULL, port, 0);
     if (!server) {
         LOG(LogLevel::Error, "Could not create server: %s", SDL_GetError());

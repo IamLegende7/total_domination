@@ -1,18 +1,38 @@
-#ifndef SETTINGS_NET_HPP
-#define SETTINGS_NET_HPP
+#pragma once
 
+#include <toml.hpp>
 #include <string>
 
 #include "utils/config.hpp"
+#include "utils/logger.hpp"
 
-inline std::map<std::string, Setting> NETWORK_SETTINGS;
+struct NetworkSettingsConnection {
+    Setting server_ip{std::string("localhost")};
+    Setting port{25500};
 
-inline void init_main_settings(const std::filesystem::path& config_file) {
-    // Connection //
-    NETWORK_SETTINGS["server_ip"] = Setting(load_setting<std::string>(config_file, "Connection", "server_ip", "td.arloth.net"));
-    NETWORK_SETTINGS["port"] = Setting(load_setting<int>(config_file, "Connection", "port", 25500));
-    // Server //
-    NETWORK_SETTINGS["require_authentication"] = Setting(load_setting<bool>(config_file, "Server", "require_authentication", true));
-}
+    void init(const toml::value& file) {
+        server_ip.load<std::string>(file, "Connection", "server_ip");
+        port.load<int>(file, "Connection", "port");
+    }
+};
 
-#endif
+struct NetworkSettings {
+    NetworkSettingsConnection Connection;
+
+    void init(const std::filesystem::path& path) {
+        if (!std::filesystem::exists(path)) {
+            LOG(LogLevel::Error, "Could not load NetworkSettings: file \"%s\" does not exist", path.u8string().c_str());
+            return;
+        }
+        toml::value file;
+        try {
+            file = toml::parse(path);
+        } catch (const toml::syntax_error& err) {
+            LOG(LogLevel::Error, "Could not load NetworkSettings: error while parsing: %s", err.what());
+            return;
+        }
+        Connection.init(file);
+    }
+};
+
+inline NetworkSettings NETWORK_SETTINGS;

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 #include <filesystem>
-#include <SimpleIni.h>
+#include <toml.hpp>
 
 #include "utils/logger.hpp"
 
@@ -22,7 +22,7 @@
 
 
 InputHandler::InputHandler() {
-    load_keybinds(LOCATIONS["config_dir"].get<std::filesystem::path>() / "keybinds.ini");
+    load_keybinds(LOCATIONS.MainDirs.config_dir.get<std::filesystem::path>() / "keybinds.toml");
 }
 
 InputHandler::~InputHandler() {
@@ -30,33 +30,33 @@ InputHandler::~InputHandler() {
 }
 
 bool InputHandler::load_keybinds(const std::filesystem::path& filename) {
-    CSimpleIniA ini;
-	ini.SetUnicode();
-
-    const std::string filename_str = filename.u8string();
-    SI_Error rc = ini.LoadFile(filename_str.c_str());
-    if (rc < 0) {
-        LOG(LogLevel::Error, "Could not load ini file \"%s\"", filename_str.c_str());
+    toml::value file;
+    try {
+        file = toml::parse(filename);
+    } catch (const toml::syntax_error& err) {
+        LOG(LogLevel::Error, "Could not load toml file \"%s\": %s", filename.u8string().c_str(), err.what());
         return false;
     }
 
     for (size_t i = 0; i < keybind_constructors_count; i++) {
         Keybind& constructor = keybind_constructors[i];
         SDL_Scancode scancode;
-        const char* keyname = ini.GetValue(constructor.category.c_str(), constructor.id.c_str());
-        if (!keyname) {
+
+        try {
+            std::string keyname = toml::find<std::string>(file, constructor.category, constructor.id);
+            scancode = SDL_GetScancodeFromName(keyname.c_str()); // TODO: make own SDL_Scancode <-> string mapping
+        } catch (const toml::exception& err) {
             LOG(LogLevel::Warning, "Key %s not found in section %s", constructor.id.c_str(), constructor.category.c_str());
             scancode = constructor.scancode;
-        } else {
-            scancode = SDL_GetScancodeFromName(keyname); // TODO: make own SDL_Scancode <-> string mapping
         }
+
         keybinds[i] = {constructor.category, constructor.id, constructor.label, scancode, constructor.function, constructor.delay, constructor.initial_delay};
-    }   
+    }
     return true;
 }
 
 bool InputHandler::update(SDL_Event* event) {
-    if (SETTINGS["input_mode"].get<int>() == 0) {
+    if (SETTINGS.Input.input_mode.get<int>() == 0) {
         if (event->type == SDL_EVENT_KEY_DOWN) {
             if (keyboard_state[event->key.scancode] == 0)
                 keyboard_state[event->key.scancode] = -2;
@@ -70,11 +70,10 @@ bool InputHandler::update(SDL_Event* event) {
 }
 
 bool InputHandler::process() {
-    if (!(TICKS % SETTINGS["input_tick_rate"].get<int>() == 0)) return true;
-    if (DEBUG["all_debug_logs"].get<bool>()) LOG(LogLevel::Debug, "Processing inputs!");
+    if (!(TICKS % SETTINGS.Ticking.input_tick_rate.get<int>() == 0)) return true;
 
     if (MODE == 1) {
-        if (SETTINGS["input_mode"].get<int>() == 0) {
+        if (SETTINGS.Input.input_mode.get<int>() == 0) {
             return process_game_keyboard();
         }
     }

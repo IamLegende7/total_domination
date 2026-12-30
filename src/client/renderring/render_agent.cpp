@@ -26,8 +26,8 @@
 
 RenderAgent::RenderAgent(SDL_Renderer* renderer) {
     this->renderer = renderer;
-    if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
-        target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
+    if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
+        target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS.Misc.resolution.get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS.Misc.resolution.get<int>()));
         text_engine = TTF_CreateRendererTextEngine(renderer);
     }
     root_widget->agent = this;
@@ -50,13 +50,13 @@ RenderAgent::~RenderAgent() {
 
 
 bool RenderAgent::render(bool clear_renderer, SDL_Color clear_colour) {
-    if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+    if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
         if (
             !target ||
-            (target->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>())) ||  // TODO: remove division
-            (target->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()))
+            (target->w != std::ceil(SCREEN_WIDTH/RENDER_SETTINGS.Misc.resolution.get<int>())) ||  // TODO: remove division
+            (target->h != std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS.Misc.resolution.get<int>()))
         ) {
-            target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS["resolution"].get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS["resolution"].get<int>()));
+            target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB332, SDL_TEXTUREACCESS_TARGET, std::ceil(SCREEN_WIDTH/RENDER_SETTINGS.Misc.resolution.get<int>()), std::ceil(SCREEN_HEIGHT/RENDER_SETTINGS.Misc.resolution.get<int>()));
             SDL_SetTextureScaleMode(target, SDL_SCALEMODE_NEAREST);
         }
 
@@ -127,7 +127,7 @@ SDL_Texture* RenderAgent::load_texture(const std::string& texture, const SDL_Col
     std::filesystem::path texture_path = get_png_path(texture);
     if (!std::filesystem::exists(texture_path))
         return nullptr;
-    if (DEBUG["all_debug_logs"].get<bool>()) LOG(LogLevel::Debug, "Loading Texture \"%s\"", texture_path.u8string().c_str());
+    LOG(LogLevel::Debug, "Loading Texture \"%s\"..", texture_path.u8string().c_str());
 
     // Surface
     SDL_Surface* image_surface = IMG_Load(texture_path.u8string().c_str());
@@ -157,7 +157,7 @@ SDL_Texture* RenderAgent::load_texture(const std::string& texture, const SDL_Col
     }
 
     // To texture
-    if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+    if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
         SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, image_surface);
         if (!texture) {
             LOG(LogLevel::Warning, "Could not create Texture from Surface: %s", SDL_GetError());
@@ -167,7 +167,7 @@ SDL_Texture* RenderAgent::load_texture(const std::string& texture, const SDL_Col
         SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
         SDL_DestroySurface(image_surface);
         return texture;
-    } else if (RENDER_SETTINGS["render_mode"].get<int>() == 2) {
+    } else if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 2) {
         LOG(LogLevel::Error, "Render Mode \"2\" (Software Renderer) not supportet currently.");
         SDL_DestroySurface(image_surface);
         return nullptr;
@@ -220,8 +220,6 @@ SDL_Texture* RenderAgent::bake_texture(std::vector<TextureConstructor*> construc
         surface_width = std::max(surface_width, constructors[i]->x+constructors[i]->texture->w);
         surface_height = std::max(surface_height, constructors[i]->y+constructors[i]->texture->h);
     }
-    if (DEBUG["all_debug_logs"].get<bool>())
-        LOG(LogLevel::Debug, "Bake surface is %d x %d", surface_width, surface_height);
 
     // Renderring
     SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
@@ -271,11 +269,11 @@ std::filesystem::path RenderAgent::get_png_path(const std::string& name) {
         rapidjson::Document spritesheet_json = open_json(path);
         if (!spritesheet_json.IsObject()) {
             LOG(LogLevel::Warning, "%s is not a valid sprite sheet: root is not an object!", path.u8string().c_str());
-            return LOCATIONS["missing_texture"].get<std::filesystem::path>();
+            return LOCATIONS.Textures.missing_texture.get<std::filesystem::path>();
         }
         if (!spritesheet_json.HasMember("texture")) {
             LOG(LogLevel::Warning, "%s is not a valid sprite sheet: it does not contain value \"texture\"", path.u8string().c_str());
-            return LOCATIONS["missing_texture"].get<std::filesystem::path>();
+            return LOCATIONS.Textures.missing_texture.get<std::filesystem::path>();
         }
         std::filesystem::path texture_path = replace_locations(spritesheet_json["texture"].GetString());
         LOG(LogLevel::Debug, "texture_path extracted from json is: \"%s\"", texture_path.u8string().c_str());
@@ -340,7 +338,7 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
     const int array_size = texture_names.size();
     std::vector<TextureConstructor*> constructors = std::vector<TextureConstructor*>((size_t)array_size, nullptr);
     std::vector<bool> owned = std::vector<bool>((size_t)array_size, false);
-    int atlas_size = RENDER_SETTINGS["texture_atlas_size"].get<int>();
+    int atlas_size = RENDER_SETTINGS.Misc.texture_atlas_size.get<int>();
     if (!insert_texture(atlas_name, RenderAgentTexture{nullptr, atlas_size}))
         return false;
     RenderAgentTexture* atlas = get_texture(atlas_name);
@@ -386,8 +384,8 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
         return false;
 
     // Saving
-    if (DEBUG["save_texture_atlases"].get<bool>()) {
-        if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+    if (DEBUG.Renderring.save_texture_atlases.get<bool>()) {
+        if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
             SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
             if (!SDL_SetRenderTarget(renderer, atlas->texture))
                 LOG(LogLevel::Warning, "Could not save atlas \"%s\": could not set render target: %s", atlas_name.c_str(), SDL_GetError());
@@ -396,7 +394,7 @@ bool RenderAgent::bake_atlas(const std::string& atlas_name, const std::vector<st
                 LOG(LogLevel::Warning, "Could not save atlas \"%s\": could not create save surface: %s", atlas_name.c_str(), SDL_GetError());
             if (!SDL_SetRenderTarget(renderer, old_target))
                 LOG(LogLevel::Warning, "Could not save atlas \"%s\": could not set render target: %s", atlas_name.c_str(), SDL_GetError());
-            const std::filesystem::path atlas_file_path = LOCATIONS["log_dir"].get<std::filesystem::path>() / std::filesystem::path("atlas-'" + atlas_name + "'.png");
+            const std::filesystem::path atlas_file_path = LOCATIONS.Logging.log_dir.get<std::filesystem::path>() / std::filesystem::path("atlas-'" + atlas_name + "'.png");
             const std::string atlas_file_path_str = atlas_file_path.u8string();
             LOG(LogLevel::Debug, "Saving Atlas \"%s\" to \"%s\".", atlas_name.c_str(), atlas_file_path_str.c_str());
             IMG_SavePNG(save_surface, atlas_file_path_str.c_str());
@@ -453,13 +451,13 @@ bool RenderAgent::add_to_atlas(const std::string& atlas_name, const std::string&
         return false;
 
     // Saving
-    if (DEBUG["save_texture_atlases"].get<bool>()) {
-        if (RENDER_SETTINGS["render_mode"].get<int>() == 1) {
+    if (DEBUG.Renderring.save_texture_atlases.get<bool>()) {
+        if (RENDER_SETTINGS.Misc.render_mode.get<int>() == 1) {
             SDL_Texture* old_target = SDL_GetRenderTarget(renderer);
             SDL_SetRenderTarget(RENDERER, atlas->texture);
             SDL_Surface* save_surface = SDL_RenderReadPixels(RENDERER, NULL);
             SDL_SetRenderTarget(RENDERER, old_target);
-            const std::filesystem::path atlas_file_path = LOCATIONS["log_dir"].get<std::filesystem::path>() / std::filesystem::path("atlas-'" + atlas_name + "'.png");
+            const std::filesystem::path atlas_file_path = LOCATIONS.Logging.log_dir.get<std::filesystem::path>() / std::filesystem::path("atlas-'" + atlas_name + "'.png");
             const std::string atlas_file_path_str = atlas_file_path.u8string();
             LOG(LogLevel::Debug, "Saving Atlas \"%s\" to \"%s\".", atlas_name.c_str(), atlas_file_path_str.c_str());
             IMG_SavePNG(save_surface, atlas_file_path_str.c_str());
