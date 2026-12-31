@@ -29,7 +29,7 @@ class RenderAgent {
         std::unordered_map<std::string, RenderAgentSprite> agent_sprites;
         std::unordered_map<std::string, TTF_Font*> fonts;
 
-        std::unique_ptr<Widgets::Widget> root_widget = Widgets::pages_factory();
+        std::unique_ptr<Widgets::Widget> root_widget = std::make_unique<Widgets::Pages>(nullptr, "widget:none", 0.0f, 0.0f, 1.0f, 1.0f);
 
         std::unordered_map<std::string, Animations::Bezier> active_animations;
     public:
@@ -77,6 +77,8 @@ class RenderAgent {
         // Widgets
         // TODO: load_page function
         Widgets::Widget* get_widget(const std::string& id, bool suppress_logs=false);
+        void update(SDL_Event* event);
+        void tick();
 
         // Animations
         void bezier(const std::string& id, Animations::Bezier&& animation);

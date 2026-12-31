@@ -17,8 +17,6 @@
 #include "player.hpp"
 #include "agents.hpp"
 
-#include "inputs/inputs.hpp"
-
 #include "renderring/shaders.hpp"
 
 #include "utils/logger.hpp"
@@ -176,7 +174,7 @@ SDL_AppResult SDL_AppIterate(void* /*appState*/) {
                 last_round = ROUND;
             }
         }
-        INPUTS->process();
+        MAIN_RENDER_AGENT->tick();
         MAIN_RENDER_AGENT->step_animations();
 
         tick_count++;
@@ -232,7 +230,7 @@ SDL_AppResult SDL_AppEvent(void* /*appState*/, SDL_Event* event) {
             }
         }
     }
-    INPUTS->update(event);
+    MAIN_RENDER_AGENT->update(event);
 
     return SDL_APP_CONTINUE;
 }

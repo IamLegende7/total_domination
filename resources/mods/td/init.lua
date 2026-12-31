@@ -6,6 +6,7 @@ api.registry.load_file("resources", "$resource_dir$/registry/resources.jsonc")
 api.registry.load_file("cards", "$resource_dir$/registry/cards.jsonc")
 
 api.include("tests.lua")
+api.include("ui.lua")
 api.include("actors/defaults.lua")
 
 function nothing()

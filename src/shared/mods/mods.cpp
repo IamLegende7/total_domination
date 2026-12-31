@@ -73,6 +73,7 @@ Mod::Mod(sol::state& lua, const std::filesystem::path& path): path(path) {
     api.set_function("include", [mod = this, &lua](const std::string& include_path) {
         return ModAPI::include(mod, lua, mod->path/include_path);
     });
+    api.set_function("next_round", ModAPI::next_round);
 
     sol::table registry = lua.create_table();
     registry.set_function("load_file", ModAPI::registry_load_file);
@@ -93,6 +94,11 @@ Mod::Mod(sol::state& lua, const std::filesystem::path& path): path(path) {
     actor.set_function("construct", ModAPI::actor_construct);
     actor.set_function("delete", ModAPI::actor_delete);
     api["actor"] = actor;
+
+    sol::table widget = lua.create_table();
+    widget.set_function("map_view_get_selected", ModAPI::widgets_map_view_get_selected);
+    widget.set_function("map_view_set_selected", ModAPI::widgets_map_view_set_selected);
+    api["widget"] = widget;
 
     env["api"] = api;
 

@@ -1,5 +1,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
+#include "rapidjson/document.h"
+#include "rapidjson/rapidjson.h"
 #include <cmath>
 
 #include "utils/logger.hpp"
@@ -14,88 +16,148 @@
 #include "renderring/agent_datatypes.hpp"
 #include "renderring/render_agent.hpp"
 
+#include "mods/functions.hpp"
+#include "mods/mods.hpp"
+
 #include "main.hpp"
 
 namespace Widgets {
-    std::unique_ptr<Widget> load_widget(rapidjson::Value& data, RenderAgent* agent) {
+    Widget::Widget(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio, Sint32 max_children):
+        agent(agent), id(id), x_ratio(x_ratio), y_ratio(y_ratio), width_ratio(width_ratio), height_ratio(height_ratio), max_children(max_children) {}
+
+    Widget::Widget(RenderAgent* agent, const rapidjson::Value& data, Sint32 max_children): max_children(max_children) {
         if (!data.IsObject()) {
             LOG(LogLevel::Error, "Could not load widget: data is not an object");
-            return nullptr;
+            return;
         }
         if (!data.HasMember("id")) {
             LOG(LogLevel::Error, "Could not load widget: data has no member \"id\".");
-            return nullptr;
+            return;
         }
         if (!data["id"].IsString()) {
             LOG(LogLevel::Error, "Could not load widget: data member \"id\" is of wrong type.");
-            return nullptr;
+            return;
         }
         if (!data.HasMember("type")) {
             LOG(LogLevel::Error, "Could not load widget: data has no member \"type\".");
-            return nullptr;
+            return;
         }
         if (!data["type"].IsString()) {
             LOG(LogLevel::Error, "Could not load widget: data member \"type\" is of wrong type.");
-            return nullptr;
+            return;
         }
-        const std::string id = data["id"].GetString();
         const std::string type = data["type"].GetString();
-        const auto it = factories.find(type);
-        if (it == factories.end()) {
-            LOG(LogLevel::Error, "Could not load widget [\"%s\"]: type \"%s\" not recognised.", id.c_str(), type.c_str());
-            return nullptr;
-        }
-        std::unique_ptr<Widget> widget = it->second();
-        widget->agent = agent;
-        widget->id = id;
+        this->agent = agent;
+        id = data["id"].GetString();
 
         if (data.HasMember("x")) {
             if (!data["x"].IsFloat())
                 LOG(LogLevel::Warning, "Error loading widget [\"%s\"]: optional member \"x\" is not of type \"float\".", id.c_str());
             else
-                widget->x_ratio = data["x"].GetFloat();
+                x_ratio = data["x"].GetFloat();
         } else
-            widget->x_ratio = 0.0f;
+            x_ratio = 0.0f;
         if (data.HasMember("y")) {
             if (!data["y"].IsFloat())
                 LOG(LogLevel::Warning, "Error loading widget [\"%s\"]: optional member \"y\" is not of type \"float\".", id.c_str());
             else
-                widget->y_ratio = data["y"].GetFloat();
+                y_ratio = data["y"].GetFloat();
         } else
-            widget->y_ratio = 0.0f;
+            y_ratio = 0.0f;
         if (data.HasMember("w")) {
             if (!data["w"].IsFloat())
                 LOG(LogLevel::Warning, "Error loading widget [\"%s\"]: optional member \"w\" is not of type \"float\".", id.c_str());
             else
-                widget->width_ratio = data["w"].GetFloat();
+                width_ratio = data["w"].GetFloat();
         } else
-            widget->width_ratio = 1.0f;
+            width_ratio = 1.0f;
         if (data.HasMember("h")) {
             if (!data["h"].IsFloat())
                 LOG(LogLevel::Warning, "Error loading widget [\"%s\"]: optional member \"h\" is not of type \"float\".", id.c_str());
             else
-                widget->height_ratio = data["h"].GetFloat();
+                height_ratio = data["h"].GetFloat();
         } else
-            widget->height_ratio = 1.0f;
+            height_ratio = 1.0f;
+
+        if (data.HasMember("keybinds")) {
+            if (!data["keybinds"].IsObject())
+                LOG(LogLevel::Warning, "Error loading keybinds of widget [\"%s\"]: optional member \"keybinds\" is not of type \"Object\".", id.c_str());
+            else {
+                const rapidjson::Value& keybind_json = data["keybinds"];
+                for (rapidjson::Value::ConstMemberIterator itr = keybind_json.MemberBegin(); itr != keybind_json.MemberEnd(); ++itr) {
+                    if (!itr->name.IsString()) {
+                        LOG(LogLevel::Warning, "Error loading keybinds of widget [\"%s\"]: scancode key is not of type \"String\"", id.c_str());
+                        continue;
+                    }
+                    const std::string key_str = itr->name.GetString();
+                    const SDL_Scancode scancode = SDL_GetScancodeFromName(key_str.c_str()); // TODO: make own SDL_Scancode <-> string mapping
+                    if (scancode == SDL_SCANCODE_UNKNOWN) {
+                        LOG(LogLevel::Warning, "Error loading keybinds of widget [\"%s\"]: no scancode found for \"%s\"", id.c_str(), key_str.c_str());
+                        continue;
+                    }
+
+                    if (!itr->value.HasMember("delay") || !itr->value["delay"].IsInt()) {
+                        LOG(LogLevel::Warning, "Error loading keybinds of widget [\"%s\"]: needed member \"delay\" not found or not of type \"Int\"", id.c_str());
+                        continue;
+                    }
+                    if (!itr->value.HasMember("functions") || !itr->value["functions"].IsArray()) {
+                        LOG(LogLevel::Warning, "Error loading keybinds of widget [\"%s\"]: needed member \"functions\" not found or not of type \"Array\"", id.c_str());
+                        continue;
+                    }
+                    Keybind keybind;
+                    keybind.delay = itr->value["delay"].GetInt();
+                    if (itr->value.HasMember("initial_delay") && itr->value["initial_delay"].IsInt())
+                        keybind.initial_delay = itr->value["initial_delay"].GetInt();
+                    else
+                        keybind.initial_delay = keybind.delay;
+                    LOG(LogLevel::Debug, "Widget [\"%s\"]: Keybind of code \"%s\" with delay: %u, initial_delay: %u", id.c_str(), key_str.c_str(), keybind.delay, keybind.initial_delay);
+
+                    FunctionCall fun_call;
+                    for (rapidjson::SizeType i = 0; i < itr->value["functions"].Size(); i++) {
+                        fun_call.args.clear();
+                        if (!itr->value["functions"][i].HasMember("function") || !itr->value["functions"][i].HasMember("arguments")) {
+                            LOG(LogLevel::Warning, "Error loading a function of keybind \"%s\" of widget [\"%s\"]: missing one or more members of [\"function\", \"arguments\"]", key_str.c_str(), id.c_str());
+                            continue;
+                        }
+                        if (!itr->value["functions"][i]["function"].IsString() || !itr->value["functions"][i]["arguments"].IsArray()) {
+                            LOG(LogLevel::Warning, "Error loading a function of keybind \"%s\" of widget [\"%s\"]: one or more members are of wrong type (expected [string, array])", key_str.c_str(), id.c_str());
+                            continue;
+                        }
+                        fun_call.id = ModFunctionID{itr->value["functions"][i]["function"].GetString()};
+                        fun_call.args.push_back(FunctionCallArgument{id});
+                        fun_call.load_args(itr->value["functions"][i]["arguments"]);
+                        keybind.functions.push_back(fun_call);
+                    }
+                    keybinds[scancode] = std::move(keybind);
+                }
+            }
+        }
 
         if (data.HasMember("children")) {
             if (!data["children"].IsArray())
                 LOG(LogLevel::Warning, "Error loading widget [\"%s\"]: optional member \"children\" is not of type \"Array\".", id.c_str());
             else {
                 const size_t child_count = data["children"].Size();
-                if ((widget->max_children >= 0) && (static_cast<Sint32>(child_count) > widget->max_children))
-                    LOG(LogLevel::Warning, "Error loading widget [\"%s\"]: optional member \"children\" is not of type \"Array\".", id.c_str());
+                if ((max_children >= 0) && (static_cast<Sint32>(child_count) > max_children))
+                    LOG(LogLevel::Warning, "Error while loading widget [\"%s\"]: optional member \"children\" is not of type \"Array\".", id.c_str());
                 else
-                    for (size_t i = 0; i < child_count; ++i)
-                        widget->add_child(load_widget(data["children"][i], agent)); // FIXME: Does not work with Widgets::Pages
+                    for (size_t i = 0; i < child_count; ++i) {
+                        if (!data["children"][i].HasMember("type") || !data["children"][i]["type"].IsString()) {
+                            LOG(LogLevel::Warning, "Could not load child %d of widget [\"%s\"]: has no member \"type\" or member \"type\" is not of type \"String\"", child_count, id.c_str());
+                            continue;
+                        }
+                        const auto it = factories.find(data["children"][i]["type"].GetString());
+                        if (it == factories.end()) {
+                            LOG(LogLevel::Warning, "Could not load child %d of widget [\"%s\"]: type \"%s\" not recognised.", child_count, id.c_str(), type.c_str());
+                            continue;
+                        }
+                        add_child(it->second(agent, data["children"][i]));
+                    }
             }
         }
-        LOG(LogLevel::Debug, "New Widget: [\"%s\"] of type \"%s\" at (%.1f, %.1f), size %.1fx%.1f", widget->id.c_str(), type.c_str(), widget->x_ratio, widget->y_ratio, widget->width_ratio, widget->height_ratio);
-        return widget;
-    }
 
-    Widget::Widget(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio, Sint32 max_children):
-        agent(agent), id(id), x_ratio(x_ratio), y_ratio(y_ratio), width_ratio(width_ratio), height_ratio(height_ratio), max_children(max_children) {}
+        LOG(LogLevel::Debug, "New Widget: [\"%s\"] of type \"%s\" at (%.1f, %.1f), size %.1fx%.1f", id.c_str(), type.c_str(), x_ratio, y_ratio, width_ratio, height_ratio);
+    }
 
     bool Widget::add_child(std::unique_ptr<Widget> child) {
         if (!child)
@@ -127,9 +189,56 @@ namespace Widgets {
         }
     }
 
+    bool Widget::update(SDL_Event* event) {
+        if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
+            const auto it = keybinds.find(event->key.scancode);
+            if (it != keybinds.end()) {
+                Keybind& keybind = it->second;
+                keybind.down = (event->type == SDL_EVENT_KEY_DOWN);
+                if (event->type == SDL_EVENT_KEY_UP) {
+                    keybind.initial = true;
+                    keybind.state = 0;
+                }
+                return true;
+            } else {
+                for (std::unique_ptr<Widget>& child : children) {
+                    if (child->update(event))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    void Widget::tick() {
+        for (auto& [scancode, keybind] : keybinds) {
+            if (keybind.down) {
+                if (keybind.state == 0) {
+                    for (const FunctionCall& call : keybind.functions) {
+                        MOD_SERVER->execute(call);
+                    }
+                    if (keybind.initial) {
+                        keybind.state = keybind.initial_delay;
+                        keybind.initial = false;
+                    } else
+                        keybind.state = keybind.delay;
+                } else {
+                    if (keybind.state > 0) // to make a delay of -1 be infinite
+                        keybind.state--;
+                }
+            }
+        }
+        for (std::unique_ptr<Widget>& child : children) {
+            child->tick();
+        }
+    }
+
 
     Bubbles::Bubbles(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio):
         Widget(agent, id, x_ratio, y_ratio, width_ratio, height_ratio, -1) {}
+
+    Bubbles::Bubbles(RenderAgent* agent, const rapidjson::Value& data):
+        Widget(agent, data, -1) {}
 
     bool Bubbles::render(SDL_Renderer* renderer, int x, int y, int width, int height) {
         //LOG(LogLevel::Debug, "Renderring Widgets::Bubbles [\"%s\"] at (%d, %d) and %dx%d", id.c_str(), x, y, width, height);
@@ -149,21 +258,8 @@ namespace Widgets {
     Pages::Pages(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio):
         Widget(agent, id, x_ratio, y_ratio, width_ratio, height_ratio, -1) {}
 
-    bool Pages::add_child(std::unique_ptr<Widget> /*child*/) {
-        return false;
-    }
-
-    bool Pages::add_child(std::unique_ptr<Widget> child, const std::string& page_name) {
-        if (!Widget::add_child(std::move(child)))
-            return false;
-        if (page_name != "page:none") {
-            if (page_name_mapping.find(page_name) != page_name_mapping.end())
-                LOG(LogLevel::Error, "Pages [%s]: Page id \"%s\" is already present!", id.c_str(), page_name.c_str());
-            else
-                page_name_mapping[page_name] = static_cast<Uint16>(children.size()-1);
-        }
-        return true;
-    }
+    Pages::Pages(RenderAgent* agent, const rapidjson::Value& data):
+        Widget(agent, data, -1) {}
 
     bool Pages::render(SDL_Renderer* renderer, int x, int y, int width, int height) {
         //LOG(LogLevel::Debug, "Renderring Widgets::Pages [\"%s\"] at (%d, %d) and %dx%d", id.c_str(), x, y, width, height);
@@ -178,9 +274,18 @@ namespace Widgets {
         return child->render(renderer, x+(width*child->x_ratio), y+(height*child->y_ratio), width*child->width_ratio, height*child->height_ratio);
     }
 
-    bool Pages::load_page(const std::string& page_name, const std::filesystem::path& layout_file) {
+    bool Pages::load_page(const std::filesystem::path& layout_file) {
         rapidjson::Document document = open_json(replace_locations(layout_file));
-        return add_child(load_widget(document, agent), page_name);
+        if (!document.HasMember("type") || !document["type"].IsString()) {
+            LOG(LogLevel::Warning, "Pages [%s]: could not load page from \"%s\": has no member \"type\" or member \"type\" is not of type \"String\"", id.c_str(), layout_file.u8string().c_str());
+            return false;
+        }
+        const auto it = factories.find(document["type"].GetString());
+        if (it == factories.end()) {
+            LOG(LogLevel::Warning, "Pages [%s]: could not load page from \"%s\": type \"%s\" not recognised.", id.c_str(), layout_file.u8string().c_str(), document["type"].GetString());
+            return false;
+        }
+        return add_child(it->second(agent, document));
     }
 
     Uint16 Pages::switch_page(const Uint16 page_index) {
@@ -191,17 +296,24 @@ namespace Widgets {
     }
 
     Uint16 Pages::switch_page(const std::string& page_name) {
-        if (page_name_mapping.find(page_name) == page_name_mapping.end()) {
-            LOG(LogLevel::Error, "Pages [%s]: Could not switch page: page name \"%s\" not found.", id.c_str(), page_name.c_str());
-            return current_page;
+        Uint16 page_index = 0;
+        for (std::unique_ptr<Widget>& child : children) {
+            if (child->id == page_name) {
+                current_page = page_index;
+                return current_page;
+            }
+            page_index++;
         }
-        current_page = page_name_mapping[page_name];
+        LOG(LogLevel::Error, "Pages [%s]: Could not switch page: page name \"%s\" not found.", id.c_str(), page_name.c_str());
         return current_page;
     }
 
 
     VerticalLayout::VerticalLayout(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio):
         Widget(agent, id, x_ratio, y_ratio, width_ratio, height_ratio, -1) {}
+
+    VerticalLayout::VerticalLayout(RenderAgent* agent, const rapidjson::Value& data):
+        Widget(agent, data, -1) {}
 
     bool VerticalLayout::render(SDL_Renderer* /*renderer*/, int /*x*/, int /*y*/, int /*width*/, int /*height*/) {
         //LOG(LogLevel::Debug, "Renderring Widgets::VerticalLayout [\"%s\"] at (%d, %d) and %dx%d", id.c_str(), x, y, width, height);
@@ -256,6 +368,9 @@ namespace Widgets {
     
     MapView::MapView(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio):
         Widget(agent, id, x_ratio, y_ratio, width_ratio, height_ratio, 0) {}
+
+    MapView::MapView(RenderAgent* agent, const rapidjson::Value& data):
+        Widget(agent, data, -1) {}
 
     bool MapView::add_child(std::unique_ptr<Widget> /*child*/) {
         return false;
@@ -559,6 +674,11 @@ namespace Widgets {
         dirty_view = true;
     }
 
+    Text::Text(RenderAgent* agent, const std::string& id, float x_ratio, float y_ratio, float width_ratio, float height_ratio):
+        Widget(agent, id, x_ratio, y_ratio, width_ratio, height_ratio, 0) {};
+
+    Text::Text(RenderAgent* agent, const rapidjson::Value& data):
+        Widget(agent, data, -1) {}
 
     Text::~Text() {
         if (text) {

@@ -25,7 +25,6 @@
 #include "map.hpp"
 #include "registry.hpp"
 #include "status.hpp"
-#include "inputs/inputs.hpp"
 #include "agents.hpp"
 #include "mods/mods.hpp"
 
@@ -166,9 +165,6 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
         LOG(LogLevel::Warning, "Windowicon could not be set: %s", SDL_GetError());
     }
 
-    // Inputs //
-    INPUTS = new InputHandler();
-
     // Shader loading //
     CURRENT_RENDER_STATE = set_render_state(RENDERER, RENDER_SETTINGS.Shaders.shader.get<std::filesystem::path>(), RENDER_STATES);
 
@@ -190,7 +186,7 @@ SDL_AppResult init(void** /*appState*/, int /*argc*/, char** /*argv*/) {
     // TODO: Use config files / make this editable by mods
     Widgets::Pages* root_widget = dynamic_cast<Widgets::Pages*>(MAIN_RENDER_AGENT->get_widget("widget:root"));
     if (root_widget) {
-        root_widget->load_page("page:combat", std::filesystem::path("resources/ui_layouts/combat.jsonc"));
+        root_widget->load_page(std::filesystem::path("resources/ui_layouts/combat.jsonc"));
     }
 
     LOG(LogLevel::Info, "Setup all done!");
@@ -287,7 +283,6 @@ void quit(void* /*appstate*/, SDL_AppResult result) {
 
     delete MAIN_MAP;
     delete MAIN_RENDER_AGENT;
-    delete INPUTS;
 
     if (RENDERER != NULL) {
         SDL_DestroyRenderer(RENDERER);

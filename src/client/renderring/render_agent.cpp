@@ -590,6 +590,14 @@ Widgets::Widget* RenderAgent::get_widget(const std::string& id, bool suppress_lo
     return it->second;
 }
 
+void RenderAgent::update(SDL_Event* event) {
+    root_widget->update(event);
+}
+
+void RenderAgent::tick() {
+    root_widget->tick();
+}
+
 
 
 void RenderAgent::bezier(const std::string& id, Animations::Bezier&& animation) {

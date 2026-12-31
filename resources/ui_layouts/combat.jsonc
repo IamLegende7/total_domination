@@ -1,5 +1,5 @@
 {
-    "id": "widget:combat:main_bubbles",
+    "id": "page:combat",
     "type": "Bubbles",
     "children": [
         {
@@ -12,7 +12,55 @@
         //        {
                     "id": "widget:combat:map_view",
                     "type": "MapView",
-                    "children": []
+                    "children": [],
+                    "keybinds": {
+                        "W": {
+                            "delay": 2,
+                            "initial_delay": 10,
+                            "functions": [{
+                                "function": "td:change_selected_y",
+                                "arguments": [-1]
+                            }]
+                        },
+                        "S": {
+                            "delay": 2,
+                            "initial_delay": 10,
+                            "functions": [{
+                                "function": "td:change_selected_y",
+                                "arguments": [1]
+                            }]
+                        },
+                        "A": {
+                            "delay": 2,
+                            "initial_delay": 10,
+                            "functions": [{
+                                "function": "td:change_selected_x",
+                                "arguments": [-1]
+                            }]
+                        },
+                        "D": {
+                            "delay": 2,
+                            "initial_delay": 10,
+                            "functions": [{
+                                "function": "td:change_selected_x",
+                                "arguments": [1]
+                            }]
+                        },
+                        "M": {
+                            "delay": -1,
+                            "functions": [{
+                                "function": "td:dev_spawn_lumberjack",
+                                "arguments": []
+                            }]
+                        },
+                        "N": {
+                            "delay": -1,
+                            "functions": [{
+                                "function": "td:dev_next_round",
+                                "arguments": []
+                            }]
+                        }
+                    }
         //        }
         //    ]
         },

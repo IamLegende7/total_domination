@@ -102,6 +102,7 @@ class ModServer {
 namespace ModAPI {
     void log(const std::string& mod_id, int log_level, const std::string& message);
     int include(Mod* mod, sol::state& lua, const std::string& path);
+    void next_round();
 
     int registry_load_file(const std::string& category, const std::string& path);
     int registry_set_value(const std::string& category, const std::string& key, const std::string& value);
@@ -116,6 +117,9 @@ namespace ModAPI {
     int actor_spawn(const std::string& actor_id, int owner, int row, int col, bool ignore_occupied);
     int actor_construct(const std::string& actor_id, int owner, int row, int col, bool ignore_occupied);
     int actor_delete(const std::string& instance_uuid);
+
+    std::tuple<int, int> widgets_map_view_get_selected(const std::string& widget_id);
+    int widgets_map_view_set_selected(const std::string& widget_id, int x, int y);
 };
 
 inline ModServer* MOD_SERVER = nullptr;
